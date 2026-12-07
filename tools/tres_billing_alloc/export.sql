@@ -1,0 +1,85 @@
+-- export.sql - TSV exports for tools/tres_billing_alloc/tres_alloc.py
+--
+-- Produces job_table.tsv and node_table.tsv from a stock SLURM
+-- slurmdbd database. Column names below are the REAL slurmdbd names,
+-- derived from this tree:
+--
+--   src/plugins/accounting_storage/mysql/accounting_storage_mysql.c
+--     job_table_fields:  id_job, account, nodelist, node_inx,
+--                        partition, time_start, time_end, tres_alloc,
+--                        tres_req, deleted, ...
+--     step_table_fields: job_db_inx, tres_usage_in_tot, ...
+--
+-- SIMPLIFICATIONS (documented on purpose):
+--
+-- 1. Node features are NOT stored in slurmdbd in this SLURM version:
+--    there is no node table (grep node_table / storage_field_t node
+--    *_fields finds nothing; the only "features" column is in
+--    cluster_table for federation features). So node_table.tsv cannot
+--    come from slurmdbd and is exported from the controller instead:
+--
+--      scontrol -o show nodes | \
+--        sed -e 's/^\([^ ]*\).*Nodes=\([^ ]*\)/\1\t\2/' > node_table.tsv
+--
+--    (or maintained by hand from slurm.conf NodeName Feature= lines).
+--    node_table.tsv columns: node_name <TAB> features
+--
+-- 2. Per-job TRES usage: job_table stores the ALLOCATED TRES strings
+--    (tres_alloc / tres_req) and gres_used; the per-TRES usage totals
+--    live per STEP in step_table.tres_usage_in_tot as a text string
+--    like "cpu=1024,mem=...,energy=...". This export sums the step
+--    usage strings' numeric values per TRES type per job. Summing
+--    text-encoded TRES in pure SQL is not portable, so the practical
+--    stock-SLURM route is:
+--
+--      sacct -X -P -j <all> --format=JobIDRaw,AccountStart,NodeList,\
+--TRESUsageInTot,Start,End,Partition > sacct.tsv
+--
+--    and convert that to job_table.tsv with the header:
+--      id_job <TAB> account <TAB> nodelist <TAB> tres_usage <TAB>
+--      time_start <TAB> time_end <TAB> partition
+--
+--    A pure-SQL variant that works when only job_table (allocation,
+--    not usage) is needed is provided below; tres_usage then carries
+--    tres_alloc, i.e. billing is on ALLOCATED resources.
+
+-- ---------------------------------------------------------------------------
+-- job_table.tsv (allocation-based variant, pure SQL; run with
+-- mysql -B slurmdb < export.sql > job_table.tsv after fixing the
+-- database name; -B gives TAB-separated, headerless output so use
+-- --skip-column-names plus a header line, or feed through awk)
+--
+-- Requirements on stock slurm:
+--   * TrackNodeFeatures must NOT be required for THIS query (job_table
+--     carries nodelist; features come from the scontrol export above).
+--     TrackNodeFeatures IS required if you instead source features from
+--     the event_table (node state rows carry node_name + features via
+--     dbd_node_state_msg_t), which is the only node-feature trace
+--     slurmdbd keeps.
+--   * Accounting must be enabled (JobCompType=jobcomp/slurmdbd or
+--     acct_gather/storage) so job_table rows exist.
+-- ---------------------------------------------------------------------------
+
+--SELECT j.id_job                       AS id_job,
+--       j.account                      AS account,
+--       j.nodelist                     AS nodelist,
+--       j.tres_alloc                   AS tres_usage,
+--       j.time_start                   AS time_start,
+--       j.time_end                     AS time_end,
+--       j.partition                    AS partition
+--  FROM job_table j
+-- WHERE j.deleted = 0
+--   AND j.time_start >= UNIX_TIMESTAMP('2026-12-01 00:00:00')
+--   AND j.time_end   <  UNIX_TIMESTAMP('2026-12-08 00:00:00')
+--  ORDER BY j.id_job;
+
+-- If you prefer per-step USAGE totals instead of allocations, the
+-- per-step strings live here and need client-side summation:
+--SELECT s.job_db_inx, s.tres_usage_in_tot
+--  FROM step_table s
+--  JOIN job_table j ON j.job_db_inx = s.job_db_inx
+-- WHERE s.deleted = 0 AND j.deleted = 0;
+
+-- node_table.tsv: export from the controller (features are not in
+-- slurmdbd in this version):
+--   scontrol -o show nodes   ->  node_name <TAB> features

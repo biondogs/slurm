@@ -1,0 +1,35 @@
+# weights.conf - example weights file for tres_alloc.py
+#
+# Rule syntax mirrors the in-tree sibling slurm.conf option
+# TRESBillingWeightsByFeature (see commit 5e9803415d,
+# src/common/node_conf.c):
+#
+#   <features>:<TRES weights>[;<features>:<TRES weights>...]
+#
+#   * features are comma-separated; a node matches an entry when its
+#     features contain ALL of the entry's features
+#   * feature names compare case-insensitively as exact tokens
+#     ("a|b" alternatives are NOT expanded)
+#   * when several entries match, the one with the MOST features wins;
+#     ties break by configured order
+#   * weights are comma-separated <TRES Type>=<Numeric Weight> pairs,
+#     same form as the partition TRESBillingWeights option
+#
+# Two extra line kinds (this tool's extensions over the conf option):
+#
+#   node:<glob>:<weights>    node-name glob (fnmatch) override; checked
+#                            before any feature rule, first match wins
+#   default:<weights>        fallback when no rule matches a node
+#
+# '#' starts a comment. Lines may wrap feature entries with ';' as in
+# the conf option, or use one entry per line.
+
+# Nodes with the gpu feature are billed at a discount on CPU but pay
+# for GRES use; gpu,large nodes get an even cheaper CPU rate.
+gpu:CPU=0.5,GRES/gpu=10.0;gpu,large:CPU=0.25,GRES/gpu=5.0
+
+# Node-name override for the big iron, whatever features it carries.
+node:gpu-big-*:CPU=0.1,GRES/gpu=8.0
+
+# Everything else (e.g. cpu-only nodes) pays list price per CPU.
+default:CPU=1.0
