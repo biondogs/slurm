@@ -598,6 +598,7 @@ AC_CONFIG_FILES([Makefile
 		 src/plugins/priority/Makefile
 		 src/plugins/priority/basic/Makefile
 		 src/plugins/priority/multifactor/Makefile
+		 src/plugins/priority/weighted/Makefile
 		 src/plugins/proctrack/Makefile
 		 src/plugins/proctrack/cgroup/Makefile
 		 src/plugins/proctrack/linuxproc/Makefile
