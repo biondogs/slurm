@@ -3801,6 +3801,72 @@ or days\-hr). The default value is 7\-0 (7 days).
 .TP
 \fBPriorityParameters\fR
 Arbitrary string used by the PriorityType plugin.
+Applicable only if PriorityType=priority/weighted, which reads the two keys
+below out of it. Keys are separated by semicolons and each key is written as
+\fIkey\fR=\fIvalue\fR:
+.IP
+.RS
+.TP
+\fBbilling_weights\fR
+A pipe (|) separated list of
+\fIfeatures\fR:\fITRES weights\fR rules. \fIfeatures\fR is a plus (+) separated
+list of node features and \fITRES weights\fR uses the same syntax as
+\fBTRESBillingWeights\fR, which means its entries keep being comma separated.
+A node matches a rule when it carries every feature the rule lists, and the
+rule with the most features wins. Rules with an equal feature count keep their
+configured order, so the first of them wins.
+.IP
+
+.TP
+\fBnode_weights\fR
+A pipe (|) separated list of \fInode name pattern\fR:\fITRES weights\fR rules,
+where the pattern is matched case insensitively against the node name and may
+use \fI*\fR, \fI?\fR and bracketed sets or ranges such as
+\fIcn\-[0\-7]\fR. The first matching pattern wins.
+.RE
+.IP
+Both keys are optional and may be given in any order. A node's weights are
+taken from the matching \fBnode_weights\fR rule if there is one, otherwise from
+the matching \fBbilling_weights\fR rule, otherwise from the partition's
+\fBTRESBillingWeights\fR (or, if the partition defines none, from the job's
+CPU count). Node features are matched against the node's configured feature
+list, not against the features slurmd reports as active: those are rewritten
+under the node lock, which the priority computation must not take while it
+holds the scheduler's job lock.
+.IP
+Jobs are billed with one weight array, so the node level weights are used only
+when every node allocated to the job resolves to the same weights. A job that
+spans node types whose weights differ - a heterogeneous job, or simply an
+allocation mixing a rule-matched node with an unmatched one - falls back to its
+partition weights as a whole; node level weights are never mixed within one
+job. Heterogeneous jobs (het jobs) never use node level weights at all.
+.IP
+Billable TRES is what the usage based factors of the priority plugin decay
+against, so billing a GPU job at ten times its CPU count also decays ten times
+as much of its association's fairshare per wall clock second. The weights
+drive that computation only: they change how the plugin measures a running
+job's usage, while the controller's allocation time accounting of the job is
+unaffected by them, so the \fBbilling=\fR value of \fBAllocTres\fR that
+\fBsacct\fR's \fBBilling\fR field reports keeps coming from the
+controller's billing policy. Like the controller's own calculation, the
+weighted billable TRES is cached on the job record while the job runs and is
+only recomputed while the job is new or was resized.
+.IP
+Separators are chosen so that nothing needs escaping: slurm.conf hands the
+plugin the whole value of \fBPriorityParameters\fR unchanged, breaking a value
+only at a double quote or at whitespace. The value may be left unquoted as
+long as it contains no whitespace, and it must be double quoted when it does.
+For example:
+.IP
+.nf
+\fBPriorityParameters\fR="billing_weights=gpu+fast:CPU=0.25,GRES/gpu=10.0|gpu:CPU=0.5;node_weights=cn\-[0\-7]:CPU=2.0"
+.fi
+.IP
+A malformed rule is logged by slurmctld at startup and at reconfigure, and is
+then skipped; the remaining rules keep working, so one bad rule cannot disable
+the plugin's billing.
+.IP
+See \fBPriorityType\fR below for the plugin this applies to.
 .IP
 
 .TP
@@ -3835,6 +3901,18 @@ Jobs are assigned a priority based upon a variety of factors that include size,
 age, Fairshare, etc. By default no factors are enabled; use the
 \fBPriorityWeight*\fR fields to specify which factors should be used to
 calculate job priorities.
+.IP
+
+.TP
+\fBpriority/weighted\fR
+Same factors and same configuration as \fBpriority/multifactor\fR, except that
+a job's billable TRES are weighted with the TRES billing weights resolved for
+the nodes the job was actually allocated, read from \fBPriorityParameters\fR
+instead of the partition's \fBTRESBillingWeights\fR. This makes fairshare and
+the usage based factors charge a job on expensive hardware more than an
+identical job on cheap hardware inside one partition. See
+\fBPriorityParameters\fR for the rule syntax, the precedence between node name
+rules, feature rules and partition weights, and the heterogeneous job caveat.
 .IP
 .RE
 .IP
