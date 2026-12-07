@@ -101,9 +101,11 @@ int slurm_get_auth_ttl(void);
  * IN tres_cnt - count of how many tres' are on the system (e.g.
  * 		slurmctld_tres_cnt).
  * IN fail - whether to fatal or not if there are parsing errors.
+ * IN locked - whether the caller already holds the tres assoc lock.
  * RET double* of tres weights.
  */
-double *slurm_get_tres_weight_array(char *weights_str, int tres_cnt, bool fail);
+double *slurm_get_tres_weight_array(char *weights_str, int tres_cnt, bool fail,
+				    bool locked);
 
 /* slurm_get_stepd_loc
  * get path to the slurmstepd

@@ -20121,7 +20121,47 @@ extern void set_remote_working_response(
 }
 
 /*
- * Calculate billable TRES based on partition's defined BillingWeights. If none
+ * _job_uniform_node_weights - if every node allocated to the job resolves
+ * to the same TRES billing weights (from TRESBillingWeightsByFeature or
+ * NodeName TRESWeights), return them for use in place of the partition's
+ * TRESBillingWeights.
+ *
+ * IN job_ptr - job with an allocation
+ * IN assoc_mgr_locked - whether the tres assoc lock is set or not
+ * RET - borrowed weight array, or NULL if node level weights don't apply
+ *       uniformly to the job's allocation
+ */
+static double *_job_uniform_node_weights(job_record_t *job_ptr,
+					 bool assoc_mgr_locked)
+{
+	double *weights = NULL, *tmp_weights;
+	node_record_t *node_ptr;
+	int index = 0;
+
+	if (job_ptr->het_job_list || !job_ptr->node_bitmap)
+		return NULL;
+
+	while ((node_ptr = next_node_bitmap(job_ptr->node_bitmap,
+					    &index))) {
+		tmp_weights = node_get_billing_weights(node_ptr,
+						       assoc_mgr_locked);
+		if (!tmp_weights)
+			return NULL;
+		if (!weights)
+			weights = tmp_weights;
+		else if (memcmp(weights, tmp_weights,
+				g_tres_count * sizeof(double)))
+			return NULL;
+		index++;
+	}
+
+	return weights;
+}
+
+/*
+ * Calculate billable TRES based on node level weights (TRESBillingWeightsByFeature
+ * or NodeName TRESWeights) when all of the job's allocated nodes resolve to
+ * the same weights, otherwise the partition's defined BillingWeights. If none
  * is defined, return total_cpus. This is cached on job_ptr->billable_tres and
  * is updated if the job was resized since the last iteration.
  *
@@ -20135,6 +20175,7 @@ extern double calc_job_billable_tres(job_record_t *job_ptr, time_t start_time,
 	xassert(job_ptr);
 
 	part_record_t *part_ptr = job_ptr->part_ptr;
+	double *node_weights;
 
 	/* We don't have any resources allocated, just return 0. */
 	if (!job_ptr->tres_alloc_cnt)
@@ -20147,6 +20188,23 @@ extern double calc_job_billable_tres(job_record_t *job_ptr, time_t start_time,
 
 	log_flag(PRIO, "BillingWeight: %pJ is either new or it was resized",
 		 job_ptr);
+
+	/* Node level weights apply to jobs whose allocated nodes all
+	 * resolve to the same weights, overriding the partition weights */
+	node_weights = _job_uniform_node_weights(job_ptr, assoc_mgr_locked);
+	if (node_weights) {
+		log_flag(PRIO,
+			 "BillingWeight: %pJ using weights from its allocated nodes",
+			 job_ptr);
+		job_ptr->billable_tres =
+			assoc_mgr_tres_weighted(job_ptr->tres_alloc_cnt,
+						node_weights,
+						slurm_conf.priority_flags,
+						assoc_mgr_locked);
+		log_flag(PRIO, "BillingWeight: %pJ = %f", job_ptr,
+			 job_ptr->billable_tres);
+		return job_ptr->billable_tres;
+	}
 
 	/* No billing weights defined. Return CPU count */
 	if (!part_ptr || !part_ptr->billing_weights) {

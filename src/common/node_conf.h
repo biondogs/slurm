@@ -85,6 +85,8 @@ typedef struct {
 	uint16_t tot_sockets;	/* number of sockets per node */
 	char *topology_str; /* topology address string */
 	double  *tres_weights;	/* array of TRES weights */
+	uint32_t tres_weights_cnt; /* count of TRES tres_weights was built for;
+				    * compare against g_tres_count before use */
 	char    *tres_weights_str; /* per TRES billing weight string */
 	uint32_t weight;	/* arbitrary priority of node for
 				 * scheduling work on */
@@ -614,6 +616,20 @@ extern node_record_t *next_node(int *index);
  * RET - next non-null node_record_t * or NULL if finished iterating.
  */
 extern node_record_t *next_node_bitmap(bitstr_t *bitmap, int *index);
+
+/*
+ * Get a node's TRES billing weights, from the cluster's
+ * TRESBillingWeightsByFeature option (matched on the node's active
+ * features) or the node's NodeName TRESWeights, whichever applies first.
+ *
+ * IN node_ptr - node to get billing weights for
+ * IN locked - whether the caller already holds the tres assoc lock; the
+ *	       cluster TRESBillingWeightsByFeature string may be parsed here
+ * RET - borrowed pointer to a weight array for use with
+ *       assoc_mgr_tres_weighted(), or NULL if neither source defines
+ *       weights for this node. Do not free the returned array.
+ */
+extern double *node_get_billing_weights(node_record_t *node_ptr, bool locked);
 
 /*
  * Return bitmap with all active nodes set.

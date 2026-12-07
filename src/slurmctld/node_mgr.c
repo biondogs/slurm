@@ -4253,6 +4253,8 @@ config_record_t *_dup_config(config_record_t *config_ptr)
 			xcalloc(slurmctld_tres_cnt, sizeof(double));
 		memcpy(new_config_ptr->tres_weights, config_ptr->tres_weights,
 		       slurmctld_tres_cnt * sizeof(double));
+		new_config_ptr->tres_weights_cnt =
+			config_ptr->tres_weights_cnt;
 	}
 	new_config_ptr->max_drained_tres =
 		xstrdup(config_ptr->max_drained_tres);

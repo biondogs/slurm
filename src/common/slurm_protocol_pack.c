@@ -4891,6 +4891,7 @@ static void _pack_slurm_conf(const slurm_conf_t *conf,
 		packstr(conf->topology_param, buffer);
 		packstr(conf->topology_plugin, buffer);
 		pack16(conf->tree_width, buffer);
+		packstr(conf->tres_billing_weights_by_feature, buffer);
 
 		packstr(conf->unkillable_program, buffer);
 		pack16(conf->unkillable_timeout, buffer);
@@ -5160,6 +5161,7 @@ static void _pack_slurm_conf(const slurm_conf_t *conf,
 		packstr(conf->topology_param, buffer);
 		packstr(conf->topology_plugin, buffer);
 		pack16(conf->tree_width, buffer);
+		packstr(conf->tres_billing_weights_by_feature, buffer);
 
 		packstr(conf->unkillable_program, buffer);
 		pack16(conf->unkillable_timeout, buffer);
@@ -5423,6 +5425,7 @@ static void _pack_slurm_conf(const slurm_conf_t *conf,
 		packstr(conf->topology_param, buffer);
 		packstr(conf->topology_plugin, buffer);
 		pack16(conf->tree_width, buffer);
+		packstr(conf->tres_billing_weights_by_feature, buffer);
 
 		packstr(conf->unkillable_program, buffer);
 		pack16(conf->unkillable_timeout, buffer);
@@ -5736,6 +5739,7 @@ static int _unpack_slurm_conf(slurm_conf_t **conf_ptr,
 		safe_unpackstr(&conf->topology_param, buffer);
 		safe_unpackstr(&conf->topology_plugin, buffer);
 		safe_unpack16(&conf->tree_width, buffer);
+		safe_unpackstr(&conf->tres_billing_weights_by_feature, buffer);
 
 		safe_unpackstr(&conf->unkillable_program, buffer);
 		safe_unpack16(&conf->unkillable_timeout, buffer);
@@ -6027,6 +6031,7 @@ static int _unpack_slurm_conf(slurm_conf_t **conf_ptr,
 		safe_unpackstr(&conf->topology_param, buffer);
 		safe_unpackstr(&conf->topology_plugin, buffer);
 		safe_unpack16(&conf->tree_width, buffer);
+		safe_unpackstr(&conf->tres_billing_weights_by_feature, buffer);
 
 		safe_unpackstr(&conf->unkillable_program, buffer);
 		safe_unpack16(&conf->unkillable_timeout, buffer);
@@ -6312,6 +6317,7 @@ static int _unpack_slurm_conf(slurm_conf_t **conf_ptr,
 		safe_unpackstr(&conf->topology_param, buffer);
 		safe_unpackstr(&conf->topology_plugin, buffer);
 		safe_unpack16(&conf->tree_width, buffer);
+		safe_unpackstr(&conf->tres_billing_weights_by_feature, buffer);
 
 		safe_unpackstr(&conf->unkillable_program, buffer);
 		safe_unpack16(&conf->unkillable_timeout, buffer);

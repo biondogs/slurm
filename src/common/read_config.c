@@ -464,6 +464,7 @@ s_p_options_t slurm_conf_options[] = {
 	{"TopologyPlugin", S_P_STRING},
 	{"TrackWCKey", S_P_BOOLEAN},
 	{"TreeWidth", S_P_UINT16},
+	{"TRESBillingWeightsByFeature", S_P_STRING},
 	{"UnkillableStepProgram", S_P_STRING},
 	{"UnkillableStepTimeout", S_P_UINT16},
 	{"UrlParserType", S_P_STRING},
@@ -3072,6 +3073,7 @@ extern void free_slurm_conf(slurm_conf_t *conf, bool purge_node_hash)
 	xfree(conf->tmp_fs);
 	xfree(conf->topology_param);
 	xfree(conf->topology_plugin);
+	xfree(conf->tres_billing_weights_by_feature);
 	xfree(conf->unkillable_program);
 	xfree(conf->url_parser_type);
 	xfree(conf->version);
@@ -3279,6 +3281,7 @@ extern void init_slurm_conf(slurm_conf_t *conf)
 	xfree(conf->topology_param);
 	xfree(conf->topology_plugin);
 	conf->tree_width = NO_VAL16;
+	xfree(conf->tres_billing_weights_by_feature);
 	xfree(conf->unkillable_program);
 	xfree(conf->url_parser_type);
 	conf->unkillable_timeout = NO_VAL16;
@@ -5814,6 +5817,10 @@ static int _validate_and_set_defaults(slurm_conf_t *conf,
 	} else {
 		conf->tree_width = DEFAULT_TREE_WIDTH;
 	}
+
+	if (!s_p_get_string(&conf->tres_billing_weights_by_feature,
+			    "TRESBillingWeightsByFeature", hashtbl))
+		conf->tres_billing_weights_by_feature = NULL;
 
 	if (s_p_get_boolean(&truth, "UsePAM", hashtbl) && truth)
 		conf->conf_flags |= CONF_FLAG_PAM;

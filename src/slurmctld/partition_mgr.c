@@ -1165,7 +1165,7 @@ extern int set_partition_billing_weights(char *billing_weights_str,
 	} else {
 		if (!(tmp = slurm_get_tres_weight_array(billing_weights_str,
 							slurmctld_tres_cnt,
-							fail)))
+							fail, false)))
 		    return SLURM_ERROR;
 
 		xfree(part_ptr->billing_weights_str);

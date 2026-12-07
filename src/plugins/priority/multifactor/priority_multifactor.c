@@ -1751,7 +1751,8 @@ static void _internal_setup(void)
 	weight_qos = slurm_conf.priority_weight_qos;
 	xfree(weight_tres);
 	weight_tres = slurm_get_tres_weight_array(
-		slurm_conf.priority_weight_tres, slurmctld_tres_cnt, true);
+		slurm_conf.priority_weight_tres, slurmctld_tres_cnt, true,
+		false);
 	flags = slurm_conf.priority_flags;
 
 	log_flag(PRIO, "priority: Damp Factor is %u", damp_factor);
