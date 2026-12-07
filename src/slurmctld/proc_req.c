@@ -579,6 +579,8 @@ static void _fill_ctld_conf(slurm_conf_t *conf_ptr)
 	conf_ptr->topology_param      = xstrdup(conf->topology_param);
 	conf_ptr->topology_plugin     = xstrdup(conf->topology_plugin);
 	conf_ptr->tree_width          = conf->tree_width;
+	conf_ptr->tres_billing_weights_by_feature =
+		xstrdup(conf->tres_billing_weights_by_feature);
 
 	conf_ptr->wait_time           = conf->wait_time;
 

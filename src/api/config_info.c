@@ -1299,6 +1299,9 @@ extern void *slurm_ctl_conf_2_key_pairs(slurm_conf_t *conf)
 
 	add_key_pair(ret_list, "TreeWidth", "%u", conf->tree_width);
 
+	add_key_pair(ret_list, "TRESBillingWeightsByFeature", "%s",
+		     conf->tres_billing_weights_by_feature);
+
 	add_key_pair_bool(ret_list, "UsePam",
 			  (conf->conf_flags & CONF_FLAG_PAM));
 

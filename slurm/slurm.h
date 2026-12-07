@@ -3481,6 +3481,8 @@ typedef struct {
 	char *topology_param;	/* network topology parameters */
 	char *topology_plugin;	/* network topology plugin */
 	uint16_t tree_width;    /* number of threads per node to span */
+	char *tres_billing_weights_by_feature; /* per-feature TRES billing
+						* weights */
 	char *unkillable_program; /* program run by the slurmstepd when
 				   * processes in a job step are unkillable */
 	uint16_t unkillable_timeout; /* time in seconds, after processes in a
