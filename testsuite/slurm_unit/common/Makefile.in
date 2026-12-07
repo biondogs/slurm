@@ -92,7 +92,8 @@ host_triplet = @host@
 target_triplet = @target@
 check_PROGRAMS = $(am__EXEEXT_3)
 TESTS = log-test$(EXEEXT) dependency-test$(EXEEXT) \
-	tres-billing-test$(EXEEXT) $(am__EXEEXT_1) $(am__EXEEXT_2)
+	tres-billing-test$(EXEEXT) billing-weights-test$(EXEEXT) \
+	$(am__EXEEXT_1) $(am__EXEEXT_2)
 @HAVE_CHECK_TRUE@am__append_1 = xhash-test \
 @HAVE_CHECK_TRUE@	 buf-test \
 @HAVE_CHECK_TRUE@	 persist_conn-test \
@@ -183,7 +184,14 @@ CONFIG_CLEAN_VPATH_FILES =
 @HAVE_CHECK_TRUE@	tpu-layout-test$(EXEEXT) xahash-test$(EXEEXT)
 @HAVE_CHECK_TRUE@@HAVE_LUA_TRUE@am__EXEEXT_2 = lua-test$(EXEEXT)
 am__EXEEXT_3 = log-test$(EXEEXT) dependency-test$(EXEEXT) \
-	tres-billing-test$(EXEEXT) $(am__EXEEXT_1) $(am__EXEEXT_2)
+	tres-billing-test$(EXEEXT) billing-weights-test$(EXEEXT) \
+	$(am__EXEEXT_1) $(am__EXEEXT_2)
+am__dirstamp = $(am__leading_dot)dirstamp
+am_billing_weights_test_OBJECTS = billing-weights-test.$(OBJEXT) \
+	$(top_builddir)/src/plugins/priority/weighted/billing_weights.$(OBJEXT)
+billing_weights_test_OBJECTS = $(am_billing_weights_test_OBJECTS)
+billing_weights_test_LDADD = $(LDADD)
+billing_weights_test_DEPENDENCIES = $(am__DEPENDENCIES_1)
 buf_test_SOURCES = buf-test.c
 buf_test_OBJECTS = buf_test-buf-test.$(OBJEXT)
 am__DEPENDENCIES_1 =
@@ -318,7 +326,9 @@ am__v_at_1 =
 DEFAULT_INCLUDES = -I.@am__isrc@ -I$(top_builddir) -I$(top_builddir)/slurm
 depcomp = $(SHELL) $(top_srcdir)/auxdir/depcomp
 am__maybe_remake_depfiles = depfiles
-am__depfiles_remade = ./$(DEPDIR)/buf_test-buf-test.Po \
+am__depfiles_remade = $(top_builddir)/src/plugins/priority/weighted/$(DEPDIR)/billing_weights.Po \
+	./$(DEPDIR)/billing-weights-test.Po \
+	./$(DEPDIR)/buf_test-buf-test.Po \
 	./$(DEPDIR)/data_test-data-test.Po \
 	./$(DEPDIR)/dependency-test.Po \
 	./$(DEPDIR)/tres-billing-test.Po \
@@ -354,11 +364,12 @@ AM_V_CCLD = $(am__v_CCLD_@AM_V@)
 am__v_CCLD_ = $(am__v_CCLD_@AM_DEFAULT_V@)
 am__v_CCLD_0 = @echo "  CCLD    " $@;
 am__v_CCLD_1 = 
-SOURCES = buf-test.c data-test.c dependency-test.c dns-test.c \
-	http-test.c log-test.c lua-test.c pack-test.c \
-	parse_time-test.c persist_conn-test.c reverse_tree-test.c \
-	sluid-test.c tres-billing-test.c tpu-layout-test.c \
-	xahash-test.c xbase64-test.c xhash-test.c xstring-test.c
+SOURCES = $(billing_weights_test_SOURCES) buf-test.c data-test.c \
+	dependency-test.c dns-test.c http-test.c log-test.c lua-test.c \
+	pack-test.c parse_time-test.c persist_conn-test.c \
+	reverse_tree-test.c sluid-test.c tres-billing-test.c \
+	tpu-layout-test.c xahash-test.c xbase64-test.c xhash-test.c \
+	xstring-test.c
 RECURSIVE_TARGETS = all-recursive check-recursive cscopelist-recursive \
 	ctags-recursive dvi-recursive html-recursive info-recursive \
 	install-data-recursive install-dvi-recursive \
@@ -872,7 +883,7 @@ target_vendor = @target_vendor@
 top_build_prefix = @top_build_prefix@
 top_builddir = @top_builddir@
 top_srcdir = @top_srcdir@
-AUTOMAKE_OPTIONS = foreign
+AUTOMAKE_OPTIONS = foreign subdir-objects
 SUBDIRS = bitstring \
 	  hostlist \
 	  slurm_protocol_defs \
@@ -882,6 +893,14 @@ SUBDIRS = bitstring \
 
 AM_CPPFLAGS = -I$(top_srcdir) $(am__append_3)
 LDADD = -ldl -lpthread $(LIB_SLURM)
+
+# The billing weight resolver lives in the priority/weighted plugin; it is
+# compiled into this test directly so the rules can be exercised without a
+# running controller.
+billing_weights_test_SOURCES = \
+	billing-weights-test.c \
+	$(top_srcdir)/src/plugins/priority/weighted/billing_weights.c
+
 @HAVE_CHECK_TRUE@MYCFLAGS = @CHECK_CFLAGS@ -Wall -D_ISO99_SOURCE
 @HAVE_CHECK_TRUE@xhash_test_CFLAGS = $(MYCFLAGS)
 @HAVE_CHECK_TRUE@xhash_test_LDADD = $(LDADD) @CHECK_LIBS@
@@ -958,6 +977,19 @@ $(am__aclocal_m4_deps):
 clean-checkPROGRAMS:
 	$(am__rm_f) $(check_PROGRAMS)
 	test -z "$(EXEEXT)" || $(am__rm_f) $(check_PROGRAMS:$(EXEEXT)=)
+$(top_builddir)/src/plugins/priority/weighted/$(am__dirstamp):
+	@$(MKDIR_P) $(top_builddir)/src/plugins/priority/weighted
+	@: > $(top_builddir)/src/plugins/priority/weighted/$(am__dirstamp)
+$(top_builddir)/src/plugins/priority/weighted/$(DEPDIR)/$(am__dirstamp):
+	@$(MKDIR_P) $(top_builddir)/src/plugins/priority/weighted/$(DEPDIR)
+	@: > $(top_builddir)/src/plugins/priority/weighted/$(DEPDIR)/$(am__dirstamp)
+$(top_builddir)/src/plugins/priority/weighted/billing_weights.$(OBJEXT):  \
+	$(top_builddir)/src/plugins/priority/weighted/$(am__dirstamp) \
+	$(top_builddir)/src/plugins/priority/weighted/$(DEPDIR)/$(am__dirstamp)
+
+billing-weights-test$(EXEEXT): $(billing_weights_test_OBJECTS) $(billing_weights_test_DEPENDENCIES) $(EXTRA_billing_weights_test_DEPENDENCIES) 
+	@rm -f billing-weights-test$(EXEEXT)
+	$(AM_V_CCLD)$(LINK) $(billing_weights_test_OBJECTS) $(billing_weights_test_LDADD) $(LIBS)
 
 buf-test$(EXEEXT): $(buf_test_OBJECTS) $(buf_test_DEPENDENCIES) $(EXTRA_buf_test_DEPENDENCIES) 
 	@rm -f buf-test$(EXEEXT)
@@ -1033,10 +1065,13 @@ xstring-test$(EXEEXT): $(xstring_test_OBJECTS) $(xstring_test_DEPENDENCIES) $(EX
 
 mostlyclean-compile:
 	-rm -f *.$(OBJEXT)
+	-rm -f $(top_builddir)/src/plugins/priority/weighted/*.$(OBJEXT)
 
 distclean-compile:
 	-rm -f *.tab.c
 
+@AMDEP_TRUE@@am__include@ @am__quote@$(top_builddir)/src/plugins/priority/weighted/$(DEPDIR)/billing_weights.Po@am__quote@ # am--include-marker
+@AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/billing-weights-test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/buf_test-buf-test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/data_test-data-test.Po@am__quote@ # am--include-marker
 @AMDEP_TRUE@@am__include@ @am__quote@./$(DEPDIR)/dependency-test.Po@am__quote@ # am--include-marker
@@ -1585,6 +1620,13 @@ tres-billing-test.log: tres-billing-test$(EXEEXT)
 	--log-file $$b.log --trs-file $$b.trs \
 	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
 	"$$tst" $(AM_TESTS_FD_REDIRECT)
+billing-weights-test.log: billing-weights-test$(EXEEXT)
+	@p='billing-weights-test$(EXEEXT)'; \
+	b='billing-weights-test'; \
+	$(am__check_pre) $(LOG_DRIVER) --test-name "$$f" \
+	--log-file $$b.log --trs-file $$b.trs \
+	$(am__common_driver_flags) $(AM_LOG_DRIVER_FLAGS) $(LOG_DRIVER_FLAGS) -- $(LOG_COMPILE) \
+	"$$tst" $(AM_TESTS_FD_REDIRECT)
 xhash-test.log: xhash-test$(EXEEXT)
 	@p='xhash-test$(EXEEXT)'; \
 	b='xhash-test'; \
@@ -1750,6 +1792,8 @@ clean-am: clean-checkPROGRAMS clean-generic clean-libtool \
 	mostlyclean-am
 
 distclean: distclean-recursive
+	-rm -f $(top_builddir)/src/plugins/priority/weighted/$(DEPDIR)/billing_weights.Po
+	-rm -f ./$(DEPDIR)/billing-weights-test.Po
 	-rm -f ./$(DEPDIR)/buf_test-buf-test.Po
 	-rm -f ./$(DEPDIR)/data_test-data-test.Po
 	-rm -f ./$(DEPDIR)/dependency-test.Po
@@ -1812,6 +1856,8 @@ install-ps-am:
 installcheck-am:
 
 maintainer-clean: maintainer-clean-recursive
+	-rm -f $(top_builddir)/src/plugins/priority/weighted/$(DEPDIR)/billing_weights.Po
+	-rm -f ./$(DEPDIR)/billing-weights-test.Po
 	-rm -f ./$(DEPDIR)/buf_test-buf-test.Po
 	-rm -f ./$(DEPDIR)/data_test-data-test.Po
 	-rm -f ./$(DEPDIR)/dependency-test.Po

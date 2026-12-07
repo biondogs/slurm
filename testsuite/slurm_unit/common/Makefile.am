@@ -1,4 +1,4 @@
-AUTOMAKE_OPTIONS = foreign
+AUTOMAKE_OPTIONS = foreign subdir-objects
 
 SUBDIRS = bitstring \
 	  hostlist \
@@ -16,7 +16,15 @@ check_PROGRAMS = \
 TESTS = \
 	log-test \
 	dependency-test \
-	tres-billing-test
+	tres-billing-test \
+	billing-weights-test
+
+# The billing weight resolver lives in the priority/weighted plugin; it is
+# compiled into this test directly so the rules can be exercised without a
+# running controller.
+billing_weights_test_SOURCES = \
+	billing-weights-test.c \
+	$(top_srcdir)/src/plugins/priority/weighted/billing_weights.c
 
 if HAVE_CHECK
 MYCFLAGS  = @CHECK_CFLAGS@ -Wall
