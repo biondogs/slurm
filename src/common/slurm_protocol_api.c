@@ -245,17 +245,17 @@ static int _compute_hash(buf_t *buffer, slurm_msg_t *msg, slurm_hash_t *hash)
 
 }
 
-static int _get_tres_id(char *type, char *name)
+static int _get_tres_id(char *type, char *name, bool locked)
 {
 	slurmdb_tres_rec_t tres_rec;
 	memset(&tres_rec, 0, sizeof(slurmdb_tres_rec_t));
 	tres_rec.type = type;
 	tres_rec.name = name;
 
-	return assoc_mgr_find_tres_pos(&tres_rec, false);
+	return assoc_mgr_find_tres_pos(&tres_rec, locked);
 }
 
-static int _tres_weight_item(double *weights, char *item_str)
+static int _tres_weight_item(double *weights, char *item_str, bool locked)
 {
 	char *type = NULL, *value_str = NULL, *val_unit = NULL, *name = NULL;
 	int tres_id;
@@ -279,7 +279,7 @@ static int _tres_weight_item(double *weights, char *item_str)
 		return SLURM_ERROR;
 	}
 
-	if ((tres_id = _get_tres_id(type, name)) == -1) {
+	if ((tres_id = _get_tres_id(type, name, locked)) == -1) {
 		error("TRES weight '%s%s%s' is not a configured TRES type.",
 		      type, (name) ? ":" : "", (name) ? name : "");
 		return SLURM_ERROR;
@@ -313,9 +313,11 @@ static int _tres_weight_item(double *weights, char *item_str)
  * IN tres_cnt - count of how many tres' are on the system (e.g.
  * 		slurmctld_tres_cnt).
  * IN fail - whether to fatal or not if there are parsing errors.
+ * IN locked - whether the caller already holds the tres assoc lock.
  * RET double* of tres weights.
  */
-double *slurm_get_tres_weight_array(char *weights_str, int tres_cnt, bool fail)
+double *slurm_get_tres_weight_array(char *weights_str, int tres_cnt, bool fail,
+				    bool locked)
 {
 	double *weights;
 	char *tmp_str;
@@ -329,7 +331,7 @@ double *slurm_get_tres_weight_array(char *weights_str, int tres_cnt, bool fail)
 
 	token = strtok_r(tmp_str, ",", &last);
 	while (token) {
-		if (_tres_weight_item(weights, token)) {
+		if (_tres_weight_item(weights, token, locked)) {
 			xfree(weights);
 			xfree(tmp_str);
 			if (fail)

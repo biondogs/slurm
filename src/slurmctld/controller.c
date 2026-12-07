@@ -2549,9 +2549,10 @@ static int _update_job_tres(void *x, void *arg)
 /* any association manager locks should be unlocked before hand */
 static void _update_cluster_tres(void)
 {
-	/* Write lock on jobs */
+	/* Write lock on jobs, read lock on nodes for the billing weight
+	 * lookups in calc_job_billable_tres */
 	slurmctld_lock_t job_write_lock =
-		{ NO_LOCK, WRITE_LOCK, NO_LOCK, NO_LOCK, NO_LOCK };
+		{ NO_LOCK, WRITE_LOCK, READ_LOCK, NO_LOCK, NO_LOCK };
 	assoc_mgr_lock_t locks = { .tres = READ_LOCK };
 
 	if (!job_list)
@@ -3232,10 +3233,23 @@ static int _add_node_gres_tres(void *x, void *arg)
 static void _set_node_billing_tres(node_record_t *node_ptr, uint64_t cpu_count,
 				   bool assoc_mgr_locked)
 {
+	double *node_weights;
 	int i;
 	part_record_t *part_ptr = NULL;
 	double max_billing = 0;
 	xassert(node_ptr);
+
+	/* Node level weights (TRESBillingWeightsByFeature or NodeName
+	 * TRESWeights) take precedence over the partition billing weights */
+	node_weights = node_get_billing_weights(node_ptr, assoc_mgr_locked);
+	if (node_weights) {
+		node_ptr->tres_cnt[TRES_ARRAY_BILLING] =
+			assoc_mgr_tres_weighted(node_ptr->tres_cnt,
+						node_weights,
+						slurm_conf.priority_flags,
+						assoc_mgr_locked);
+		return;
+	}
 
 	for (i = 0; i < node_ptr->part_cnt; i++) {
 		double tmp_billing;
