@@ -15,7 +15,8 @@ check_PROGRAMS = \
 
 TESTS = \
 	log-test \
-	dependency-test
+	dependency-test \
+	tres-billing-test
 
 if HAVE_CHECK
 MYCFLAGS  = @CHECK_CFLAGS@ -Wall

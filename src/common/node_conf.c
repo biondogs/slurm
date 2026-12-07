@@ -349,7 +349,8 @@ extern config_record_t *config_record_from_conf_node(
 			xstrdup(conf_node->tres_weights_str);
 		config_ptr->tres_weights =
 			slurm_get_tres_weight_array(conf_node->tres_weights_str,
-						    tres_cnt, true);
+						    tres_cnt, true, false);
+		config_ptr->tres_weights_cnt = tres_cnt;
 	}
 
 	if (run_in_daemon(IS_SLURMCTLD | IS_SLURMD)) {
@@ -1722,6 +1723,280 @@ extern node_record_t *next_node_bitmap(bitstr_t *bitmap, int *index)
 	xassert(node_record_table_ptr[*index]->index == *index);
 
 	return node_record_table_ptr[*index];
+}
+
+/*
+ * Billing TRES weights matched on node features, parsed from the
+ * slurm_conf.tres_billing_weights_by_feature option. The parsed map is
+ * rebuilt when that string or the cluster TRES count changes.
+ *
+ * The statics below are mutated lazily while callers hold borrowed weight
+ * pointers, so a rebuild must never interleave with another caller. Both
+ * rebuild triggers mutate only under locks every caller also takes: the
+ * conf string is replaced while slurmctld holds the job WRITE lock during
+ * reconfig, and g_tres_count changes only under the tres WRITE lock; every
+ * resolver caller holds at least the job READ or tres READ lock, and the
+ * two tres READ callers (scheduler job lock vs the account update path job
+ * WRITE lock) are mutually exclusive on the job lock, so at most one
+ * thread can ever find a stale cache. A new caller outside these locks
+ * must serialize the rebuild itself.
+ */
+typedef struct {
+	char **features;	/* features required to match the entry */
+	int feature_cnt;
+	double *weights;	/* TRES weights, sized by g_tres_count */
+} billing_feat_weights_t;
+
+static list_t *billing_feat_weights_list;
+static bool billing_feat_weights_built;
+static char *billing_feat_weights_key; /* copy of the conf string the list
+					    * was built from */
+static uint32_t billing_feat_weights_cnt; /* g_tres_count at build time */
+
+/*
+ * _same_str - are two strings both NULL or equal in content?
+ */
+static bool _same_str(const char *s1, const char *s2)
+{
+	if (s1 == s2)
+		return true;
+	if (!s1 || !s2)
+		return false;
+
+	return !xstrcmp(s1, s2);
+}
+
+/*
+ * _split_list - split a writable string on a delimiter into tokens that
+ * point into that string, with a NULL pointer appended at the end
+ *
+ * IN str - string to split, modified in place
+ * IN delim - delimiter character
+ * OUT cnt - number of tokens found
+ * RET - token array (free the array only, the tokens point into str)
+ */
+static char **_split_list(char *str, char delim, int *cnt)
+{
+	char delim_str[2] = { delim, '\0' };
+	char **array, *token, *save_ptr = NULL;
+	int count = 0;
+
+	xassert(str);
+	array = xcalloc(strlen(str) + 2, sizeof(char *));
+
+	token = strtok_r(str, delim_str, &save_ptr);
+	while (token) {
+		array[count++] = token;
+		token = strtok_r(NULL, delim_str, &save_ptr);
+	}
+
+	if (cnt)
+		*cnt = count;
+
+	return array;
+}
+
+/* _billing_feat_weights_free - free one parsed feature weight entry */
+static void _billing_feat_weights_free(void *x)
+{
+	billing_feat_weights_t *ent_ptr = (billing_feat_weights_t *) x;
+
+	if (!ent_ptr)
+		return;
+
+	for (int i = 0; i < ent_ptr->feature_cnt; i++)
+		xfree(ent_ptr->features[i]);
+	xfree(ent_ptr->features);
+	xfree(ent_ptr->weights);
+	xfree(ent_ptr);
+}
+
+/*
+ * _billing_feat_weights_update - rebuild the parsed feature weight map if
+ * the cluster configuration or the TRES count changed since the last build
+ */
+static void _billing_feat_weights_update(bool locked)
+{
+	billing_feat_weights_t *ent_ptr, **ent_array = NULL;
+	const char *conf_str = slurm_conf.tres_billing_weights_by_feature;
+	char *entries, *entry, *work, *save_ptr = NULL, *feat_str,
+		*weight_str, **features;
+	double *weights;
+	int count = 0, ent_cnt = 0, entry_cnt, i, j;
+
+	if (billing_feat_weights_built &&
+	    _same_str(billing_feat_weights_key, conf_str) &&
+	    (billing_feat_weights_cnt == g_tres_count))
+		return;
+
+	billing_feat_weights_built = true;
+	billing_feat_weights_cnt = g_tres_count;
+
+	xfree(billing_feat_weights_key);
+	billing_feat_weights_key =
+		conf_str ? xstrdup(conf_str) : NULL;
+
+	FREE_NULL_LIST(billing_feat_weights_list);
+
+	if (!conf_str)
+		return;
+
+	entries = xstrdup(conf_str);
+
+	entry_cnt = 1;
+	for (i = 0; entries[i]; i++) {
+		if (entries[i] == ';')
+			entry_cnt++;
+	}
+	ent_array = xcalloc(entry_cnt, sizeof(billing_feat_weights_t *));
+
+	entry = strtok_r(entries, ";", &save_ptr);
+	while (entry) {
+		/* work is a copy so entry stays intact for error messages */
+		work = xstrdup(entry);
+		feat_str = strchr(work, ':');
+		weight_str = NULL;
+		if (feat_str) {
+			*feat_str = '\0';
+			weight_str = feat_str + 1;
+		}
+
+		features = _split_list(work, ',', &count);
+		if ((count < 1) || !weight_str || !*weight_str) {
+			error("TRESBillingWeightsByFeature entry '%s' is "
+			      "invalid, expected <features>:<TRES weights>",
+			      entry);
+		} else {
+			weights = slurm_get_tres_weight_array(weight_str,
+							      g_tres_count,
+							      false, locked);
+			if (!weights) {
+				error("TRES weights '%s' in "
+				      "TRESBillingWeightsByFeature entry '%s' "
+				      "are invalid", weight_str, entry);
+			} else {
+				ent_ptr = xcalloc(1, sizeof(*ent_ptr));
+				ent_ptr->feature_cnt = count;
+				ent_ptr->features = xcalloc(count + 1,
+							    sizeof(char *));
+				for (j = 0; j < count; j++)
+					ent_ptr->features[j] =
+						xstrdup(features[j]);
+				ent_ptr->weights = weights;
+				ent_array[ent_cnt++] = ent_ptr;
+			}
+		}
+
+		xfree(features);
+		xfree(work);
+		entry = strtok_r(NULL, ";", &save_ptr);
+	}
+
+	xfree(entries);
+
+	/* order entries by feature count, most specific first; entries with
+	 * an equal feature count keep their configured order */
+	for (i = 1; i < ent_cnt; i++) {
+		billing_feat_weights_t *key_ent = ent_array[i];
+
+		for (j = i - 1; (j >= 0) &&
+		     (ent_array[j]->feature_cnt < key_ent->feature_cnt);
+		     j--)
+			ent_array[j + 1] = ent_array[j];
+		ent_array[j + 1] = key_ent;
+	}
+
+	for (i = 0; i < ent_cnt; i++) {
+		if (!billing_feat_weights_list)
+			billing_feat_weights_list =
+				list_create(_billing_feat_weights_free);
+		list_append(billing_feat_weights_list, ent_array[i]);
+	}
+
+	xfree(ent_array);
+}
+
+/*
+ * _billing_feat_weights_match - does the node have all of the entry's
+ * features? The node's active features are used, falling back to its
+ * configured features when none are active.
+ */
+static bool _billing_feat_weights_match(billing_feat_weights_t *ent_ptr,
+					node_record_t *node_ptr)
+{
+	char **node_features, *feat_str, *feat_copy;
+	bool match = true;
+	int cnt = 0, i, j;
+
+	feat_str = node_ptr->features_act;
+	if (!feat_str || !*feat_str)
+		feat_str = node_ptr->features;
+	if (!feat_str || !*feat_str)
+		return false;
+
+	feat_copy = xstrdup(feat_str);
+	node_features = _split_list(feat_copy, ',', &cnt);
+
+	for (i = 0; i < ent_ptr->feature_cnt; i++) {
+		bool found = false;
+
+		for (j = 0; j < cnt; j++) {
+			if (!xstrcasecmp(node_features[j],
+					 ent_ptr->features[i])) {
+				found = true;
+				break;
+			}
+		}
+		if (!found) {
+			match = false;
+			break;
+		}
+	}
+
+	xfree(node_features);
+	xfree(feat_copy);	/* tokens point into feat_copy */
+
+	return match;
+}
+
+/*
+ * node_get_billing_weights - get a node's TRES billing weights, from the
+ * cluster's TRESBillingWeightsByFeature option (matched on the node's
+ * active features) or the node's NodeName TRESWeights, whichever applies
+ * first.
+ *
+ * IN node_ptr - node to get billing weights for
+ * IN locked - whether the caller already holds the tres assoc lock; the
+ *	       cluster TRESBillingWeightsByFeature string may be parsed here
+ * RET - borrowed pointer to a weight array for use with
+ *       assoc_mgr_tres_weighted(), or NULL if neither source defines
+ *       weights for this node. Do not free the returned array.
+ */
+extern double *node_get_billing_weights(node_record_t *node_ptr, bool locked)
+{
+	billing_feat_weights_t *ent_ptr;
+	list_itr_t *iter;
+
+	xassert(node_ptr);
+
+	_billing_feat_weights_update(locked);
+
+	if (billing_feat_weights_list) {
+		iter = list_iterator_create(billing_feat_weights_list);
+		while ((ent_ptr = list_next(iter))) {
+			if (_billing_feat_weights_match(ent_ptr, node_ptr)) {
+				list_iterator_destroy(iter);
+				return ent_ptr->weights;
+			}
+		}
+		list_iterator_destroy(iter);
+	}
+
+	if (node_ptr->config_ptr->tres_weights &&
+	    (node_ptr->config_ptr->tres_weights_cnt == g_tres_count))
+		return node_ptr->config_ptr->tres_weights;
+
+	return NULL;
 }
 
 extern bitstr_t *node_conf_get_active_bitmap(void)
