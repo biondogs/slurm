@@ -1,0 +1,967 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Node-weighted TRES billing - choosing a route</title>
+<style>
+  /* ---- palette: light is the default; dark is designed, not inverted ---- */
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --surface-2: #efede8;
+    --ink: #21262e;
+    --ink-soft: #4b5563;
+    --ink-faint: #667085;
+    --line: #d9d5cd;
+    --line-soft: #e6e2da;
+    --accent: #0f5c66;
+    --accent-ink: #0b4952;
+    --accent-wash: #e3efee;
+    --warn: #7a4b00;
+    --warn-wash: #f6ecd9;
+    --code-bg: #f1efe9;
+    --code-ink: #2a2f36;
+    --pre-bg: #22272e;
+    --pre-ink: #dbe2ea;
+    --fig-bg: #fbfaf7;
+    --fig-box: #ffffff;
+    --fig-line: #b9b3a7;
+    --shadow: 0 1px 2px rgba(30, 30, 25, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14181d;
+      --surface: #1b2027;
+      --surface-2: #222831;
+      --ink: #d8dee6;
+      --ink-soft: #a8b2bf;
+      --ink-faint: #8b95a3;
+      --line: #333b46;
+      --line-soft: #2a313b;
+      --accent: #6cc3ba;
+      --accent-ink: #8fd6cd;
+      --accent-wash: #1c2e2d;
+      --warn: #d9a54e;
+      --warn-wash: #2d2617;
+      --code-bg: #232931;
+      --code-ink: #cdd6df;
+      --pre-bg: #10141a;
+      --pre-ink: #cfd8e2;
+      --fig-bg: #171c22;
+      --fig-box: #20262e;
+      --fig-line: #4a545f;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14181d;
+    --surface: #1b2027;
+    --surface-2: #222831;
+    --ink: #d8dee6;
+    --ink-soft: #a8b2bf;
+    --ink-faint: #8b95a3;
+    --line: #333b46;
+    --line-soft: #2a313b;
+    --accent: #6cc3ba;
+    --accent-ink: #8fd6cd;
+    --accent-wash: #1c2e2d;
+    --warn: #d9a54e;
+    --warn-wash: #2d2617;
+    --code-bg: #232931;
+    --code-ink: #cdd6df;
+    --pre-bg: #10141a;
+    --pre-ink: #cfd8e2;
+    --fig-bg: #171c22;
+    --fig-box: #20262e;
+    --fig-line: #4a545f;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+  :root[data-theme="light"] {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --surface-2: #efede8;
+    --ink: #21262e;
+    --ink-soft: #4b5563;
+    --ink-faint: #667085;
+    --line: #d9d5cd;
+    --line-soft: #e6e2da;
+    --accent: #0f5c66;
+    --accent-ink: #0b4952;
+    --accent-wash: #e3efee;
+    --warn: #7a4b00;
+    --warn-wash: #f6ecd9;
+    --code-bg: #f1efe9;
+    --code-ink: #2a2f36;
+    --pre-bg: #22272e;
+    --pre-ink: #dbe2ea;
+    --fig-bg: #fbfaf7;
+    --fig-box: #ffffff;
+    --fig-line: #b9b3a7;
+    --shadow: 0 1px 2px rgba(30, 30, 25, 0.06);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", sans-serif;
+    font-size: 15.5px;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection { background: var(--accent-wash); color: var(--accent-ink); }
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+
+  .wrap {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px 20px 72px;
+  }
+
+  /* ---- header ---- */
+  header.page {
+    padding: 8px 0 20px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 28px;
+  }
+  .kicker {
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 6px;
+  }
+  h1 {
+    font-size: 30px;
+    line-height: 1.2;
+    margin: 0 0 10px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  .lede {
+    font-size: 17px;
+    color: var(--ink-soft);
+    margin: 0;
+    max-width: 68ch;
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-top: 16px;
+    font-size: 13.5px;
+    color: var(--ink-faint);
+  }
+  .meta-row code { font-size: 12.5px; }
+
+  /* ---- theme toggle ---- */
+  .theme-btn {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 10;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink-soft);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow);
+    padding: 0;
+  }
+  .theme-btn:hover { color: var(--accent-ink); border-color: var(--accent); }
+  .theme-btn svg { width: 18px; height: 18px; }
+  .theme-btn .icon-sun { display: none; }
+  :root[data-theme="dark"] .theme-btn .icon-sun { display: block; }
+  :root[data-theme="dark"] .theme-btn .icon-moon { display: none; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .theme-btn .icon-sun { display: block; }
+    :root:not([data-theme="light"]) .theme-btn .icon-moon { display: none; }
+  }
+
+  /* ---- layout: TOC on top; sticky sidebar only on wide desktop ---- */
+  .layout { display: block; }
+  nav.toc {
+    background: var(--surface);
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 28px;
+    box-shadow: var(--shadow);
+  }
+  nav.toc .toc-title {
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-faint);
+    margin: 0 0 8px;
+    font-weight: 600;
+  }
+  nav.toc ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+  }
+  nav.toc a {
+    display: block;
+    padding: 5px 10px;
+    border-radius: 8px;
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: 14px;
+  }
+  nav.toc a:hover { background: var(--surface-2); color: var(--accent-ink); }
+  section { scroll-margin-top: 16px; }
+
+  /* ---- typography ---- */
+  h2 {
+    font-size: 21px;
+    line-height: 1.3;
+    margin: 40px 0 12px;
+    font-weight: 650;
+    letter-spacing: -0.005em;
+  }
+  section > h2:first-child { margin-top: 0; }
+  h3 {
+    font-size: 16.5px;
+    margin: 0 0 6px;
+    font-weight: 650;
+  }
+  p { margin: 0 0 14px; max-width: 74ch; }
+  .muted { color: var(--ink-soft); }
+  code {
+    font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 12.5px;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    border-radius: 4px;
+    padding: 1px 5px;
+  }
+  pre {
+    background: var(--pre-bg);
+    color: var(--pre-ink);
+    border-radius: 10px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-size: 13px;
+    line-height: 1.55;
+    margin: 0 0 16px;
+    box-shadow: var(--shadow);
+  }
+  pre code {
+    background: none;
+    color: inherit;
+    padding: 0;
+    border-radius: 0;
+    font-size: inherit;
+    white-space: pre;
+  }
+
+  /* ---- figures ---- */
+  figure {
+    margin: 0 0 24px;
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    background: var(--fig-bg);
+    padding: 16px 12px 12px;
+    overflow-x: auto;
+    box-shadow: var(--shadow);
+  }
+  figure svg { display: block; margin: 0 auto; min-width: 540px; }
+  figcaption {
+    font-size: 13px;
+    color: var(--ink-faint);
+    margin-top: 10px;
+    padding: 0 4px;
+    max-width: 74ch;
+  }
+  .fig-box {
+    fill: var(--fig-box);
+    stroke: var(--fig-line);
+    stroke-width: 1;
+  }
+  .fig-box-route {
+    fill: var(--fig-box);
+    stroke: var(--accent);
+    stroke-width: 1.4;
+  }
+  .fig-title {
+    fill: var(--ink);
+    font-size: 15px;
+    font-weight: 650;
+  }
+  .fig-body {
+    fill: var(--ink-soft);
+    font-size: 13px;
+  }
+  .fig-qtag {
+    fill: var(--ink-faint);
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.08em;
+  }
+  .fig-lab {
+    fill: var(--ink-soft);
+    font-size: 13px;
+    font-style: italic;
+  }
+  .fig-link text {
+    fill: var(--accent-ink);
+    font-size: 12.5px;
+    text-decoration: underline;
+  }
+  .fig-link:hover text { fill: var(--accent); }
+  .fig-arrow {
+    stroke: var(--fig-line);
+    stroke-width: 1.4;
+    fill: none;
+  }
+  .fig-arrow-head { fill: var(--fig-line); }
+
+  /* ---- comparison table ---- */
+  .table-scroll {
+    overflow-x: auto;
+    margin: 0 0 24px;
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    background: var(--surface);
+    box-shadow: var(--shadow);
+  }
+  table.cmp {
+    border-collapse: collapse;
+    width: 100%;
+    min-width: 680px;
+    font-size: 13.5px;
+    line-height: 1.5;
+  }
+  table.cmp th, table.cmp td {
+    text-align: left;
+    vertical-align: top;
+    padding: 12px 14px;
+    border-bottom: 1px solid var(--line-soft);
+    overflow-wrap: break-word;
+  }
+  table.cmp code { overflow-wrap: anywhere; }
+  table.cmp thead th {
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-faint);
+    font-weight: 600;
+    border-bottom: 1px solid var(--line);
+    background: var(--surface-2);
+  }
+  table.cmp tbody th {
+    font-weight: 650;
+    color: var(--ink);
+    width: 128px;
+  }
+  table.cmp tbody tr:last-child th,
+  table.cmp tbody tr:last-child td { border-bottom: none; }
+  table.cmp td strong { color: var(--ink); }
+  table.cmp code { font-size: 11.5px; }
+
+  /* stacked comparison rows on narrow screens */
+  @media (max-width: 719px) {
+    .table-scroll { overflow-x: visible; border: none; background: none; box-shadow: none; }
+    table.cmp { min-width: 0; display: block; }
+    table.cmp thead { display: none; }
+    table.cmp tbody { display: block; }
+    table.cmp tr {
+      display: block;
+      background: var(--surface);
+      border: 1px solid var(--line-soft);
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+      padding: 12px 14px;
+      margin-bottom: 12px;
+    }
+    table.cmp tbody th, table.cmp tbody td {
+      display: block;
+      width: auto;
+      border-bottom: none;
+      padding: 4px 0;
+    }
+    table.cmp tbody th {
+      font-size: 15px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line-soft);
+      margin-bottom: 6px;
+    }
+    table.cmp td::before {
+      content: attr(data-route);
+      display: block;
+      font-size: 12px;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--ink-faint);
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+  }
+
+  /* ---- route cards ---- */
+  .route-card {
+    background: var(--surface);
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+    padding: 20px;
+    margin-bottom: 20px;
+  }
+  .route-head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 6px 12px;
+    margin-bottom: 10px;
+  }
+  .route-num {
+    font-size: 13px;
+    font-weight: 650;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--accent-ink);
+  }
+  .route-head h3 { font-size: 18px; margin: 0; }
+  .route-head code { font-size: 12px; }
+  .what {
+    margin: 0 0 14px;
+    max-width: 74ch;
+  }
+  .what .what-label {
+    font-weight: 650;
+    color: var(--ink);
+  }
+  .route-cols {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 4px 32px;
+  }
+  @media (min-width: 720px) {
+    .route-cols { grid-template-columns: 1fr 1fr; }
+  }
+  .route-card h4 {
+    font-size: 13px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--ink-faint);
+    margin: 12px 0 6px;
+    font-weight: 600;
+  }
+  .route-card ul {
+    margin: 0;
+    padding-left: 18px;
+  }
+  .route-card li { margin-bottom: 6px; max-width: 60ch; }
+  .verify {
+    font-size: 13.5px;
+    color: var(--ink-soft);
+    margin: 14px 0 0;
+  }
+  .guide-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 14px;
+    color: var(--accent-ink);
+    text-decoration: none;
+    font-size: 14.5px;
+    font-weight: 550;
+    padding: 6px 2px;
+  }
+  .guide-link:hover { color: var(--accent); text-decoration: underline; }
+  .guide-link svg { width: 15px; height: 15px; flex: none; }
+
+  /* ---- shared-semantics list ---- */
+  .shared-list { margin: 0 0 14px; padding-left: 18px; }
+  .shared-list li { margin-bottom: 8px; max-width: 74ch; }
+
+  footer.page {
+    margin-top: 48px;
+    padding-top: 16px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--ink-faint);
+  }
+  footer.page p { max-width: 74ch; }
+
+  /* ---- wide desktop: sticky mini-TOC beside content ---- */
+  @media (min-width: 1080px) {
+    .layout {
+      display: grid;
+      grid-template-columns: 200px minmax(0, 1fr);
+      gap: 40px;
+      align-items: start;
+    }
+    nav.toc {
+      position: sticky;
+      top: 20px;
+      margin-bottom: 0;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      padding: 4px 0;
+    }
+    nav.toc ol { display: block; }
+    nav.toc li { margin: 0; }
+    nav.toc a {
+      display: block;
+      padding: 5px 10px;
+      border-left: 2px solid var(--line-soft);
+      border-radius: 0;
+      font-size: 13.5px;
+    }
+    nav.toc a:hover {
+      background: none;
+      border-left-color: var(--accent);
+      color: var(--accent-ink);
+    }
+  }
+</style>
+</head>
+<body>
+<button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle light and dark theme" title="Toggle theme">
+  <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/>
+  </svg>
+  <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="4"/>
+    <path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4 1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>
+  </svg>
+</button>
+
+<div class="wrap">
+  <header class="page">
+    <p class="kicker">Slurm operator documentation &middot; billing weights</p>
+    <h1>Node-weighted TRES billing: choosing a route</h1>
+    <p class="lede">One partition holds both GPU and CPU-only nodes, but billing weights price the
+    partition uniformly - this index compares the three branches that let nodes be billed by
+    their features instead, so you can pick the route your site can live with.</p>
+    <div class="meta-row">
+      <span><code>feature/tres-billing-external-alloc</code></span>
+      <span><code>feature/priority-billing-weighted-plugin</code></span>
+      <span><code>feature/tres-billing-patch-series</code></span>
+      <span>Facts verified against each branch head on 2026-12-08</span>
+    </div>
+  </header>
+
+  <div class="layout">
+    <nav class="toc" aria-label="Contents">
+      <p class="toc-title">Contents</p>
+      <ol>
+        <li><a href="#problem">The problem</a></li>
+        <li><a href="#flow">Decision flow</a></li>
+        <li><a href="#compare">Side by side</a></li>
+        <li><a href="#routes">The three routes</a></li>
+        <li><a href="#shared">What they share</a></li>
+      </ol>
+    </nav>
+
+    <main>
+      <section id="problem">
+        <h2>The problem</h2>
+        <p>Stock SLURM prices a job's TRES usage with the partition's
+        <code>TRESBillingWeights</code>, defaulting to the allocated CPU count, so every node in
+        a partition is billed the same way. A cluster that mixes plain CPU nodes with GPU nodes
+        either shares one weight table across both types or splits them into separate
+        partitions. <code>NodeName=... TRESWeights=...</code> is per-node but has to be repeated
+        for every node of every type. The three branches compared here each answer the same
+        need - weight billing by node features - with a different blast radius: an offline
+        reporting tool, a loadable priority plugin, or a patch series inside slurmctld.</p>
+      </section>
+
+      <section id="flow">
+        <h2>Decision flow</h2>
+        <figure>
+          <svg viewBox="0 0 640 616" role="img" aria-label="Decision flow: if chargeback reporting is enough, take route 1; if slurmctld must change, and accounting and cluster Billing TRES must move too, take route 3; otherwise take route 2.">
+            <defs>
+              <marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M0,0 L10,5 L0,10 z" class="fig-arrow-head"/>
+              </marker>
+            </defs>
+
+            <!-- start -->
+            <rect class="fig-box" x="170" y="12" width="300" height="44" rx="8"/>
+            <text class="fig-title" x="320" y="39" text-anchor="middle">Need node-weighted TRES billing</text>
+
+            <line class="fig-arrow" x1="320" y1="56" x2="320" y2="90" marker-end="url(#ah)"/>
+
+            <!-- Q1 -->
+            <rect class="fig-box" x="150" y="96" width="340" height="88" rx="8"/>
+            <text class="fig-qtag" x="166" y="118">Q1</text>
+            <text class="fig-body" x="320" y="140" text-anchor="middle">Is this chargeback reporting,</text>
+            <text class="fig-body" x="320" y="158" text-anchor="middle">or must slurmctld itself change</text>
+            <text class="fig-body" x="320" y="176" text-anchor="middle">(fairshare, accounting)?</text>
+
+            <!-- Q1 -> R1 -->
+            <line class="fig-arrow" x1="230" y1="184" x2="162" y2="240" marker-end="url(#ah)"/>
+            <text class="fig-lab" x="150" y="222" text-anchor="end">reports enough</text>
+
+            <!-- Q1 -> Q2 -->
+            <line class="fig-arrow" x1="410" y1="184" x2="478" y2="240" marker-end="url(#ah)"/>
+            <text class="fig-lab" x="452" y="214">slurmctld must change</text>
+
+            <!-- R1 -->
+            <rect class="fig-box-route" x="28" y="246" width="256" height="148" rx="8"/>
+            <text class="fig-title" x="44" y="272">Route 1 - External tool</text>
+            <text class="fig-body" x="44" y="294">tools/tres_billing_alloc - stdlib</text>
+            <text class="fig-body" x="44" y="310">python3; offline reports from</text>
+            <text class="fig-body" x="44" y="326">slurmdbd exports, stock SLURM</text>
+            <a class="fig-link" href="tres-billing-alloc.html">
+              <text x="44" y="372">Open guide: tres-billing-alloc.html</text>
+            </a>
+
+            <!-- Q2 -->
+            <rect class="fig-box" x="356" y="246" width="256" height="92" rx="8"/>
+            <text class="fig-qtag" x="372" y="268">Q2</text>
+            <text class="fig-body" x="484" y="292" text-anchor="middle">Must accounting (sacct Billing TRES)</text>
+            <text class="fig-body" x="484" y="310" text-anchor="middle">and cluster Billing TRES move too?</text>
+
+            <!-- Q2 -> R3 -->
+            <line class="fig-arrow" x1="484" y1="338" x2="484" y2="436" marker-end="url(#ah)"/>
+            <text class="fig-lab" x="494" y="392">yes</text>
+
+            <!-- Q2 -> R2 -->
+            <line class="fig-arrow" x1="392" y1="338" x2="162" y2="436" marker-end="url(#ah)"/>
+            <text class="fig-lab" x="330" y="382">no - fairshare only</text>
+
+            <!-- R2 -->
+            <rect class="fig-box-route" x="28" y="442" width="256" height="148" rx="8"/>
+            <text class="fig-title" x="44" y="468">Route 2 - weighted plugin</text>
+            <text class="fig-body" x="44" y="490">priority/weighted - a port of</text>
+            <text class="fig-body" x="44" y="506">multifactor; fairshare decay sees</text>
+            <text class="fig-body" x="44" y="522">node weights; sacct unchanged</text>
+            <a class="fig-link" href="priority-weighted.html">
+              <text x="44" y="568">Open guide: priority-weighted.html</text>
+            </a>
+
+            <!-- R3 -->
+            <rect class="fig-box-route" x="356" y="442" width="256" height="148" rx="8"/>
+            <text class="fig-title" x="372" y="468">Route 3 - Patch series</text>
+            <text class="fig-body" x="372" y="490">TRESBillingWeightsByFeature in</text>
+            <text class="fig-body" x="372" y="506">core; accounting, fairshare and</text>
+            <text class="fig-body" x="372" y="522">cluster Billing TRES all move</text>
+            <a class="fig-link" href="tres-billing-patch-series.html">
+              <text x="372" y="556">Open guide:</text>
+              <text x="372" y="572">tres-billing-patch-series.html</text>
+            </a>
+          </svg>
+          <figcaption>Two questions separate the three routes. Terminal boxes link to each
+          route's operator guide; on narrow screens the diagram scrolls sideways within its
+          frame.</figcaption>
+        </figure>
+      </section>
+
+      <section id="compare">
+        <h2>Side by side</h2>
+        <div class="table-scroll" tabindex="0">
+          <table class="cmp">
+            <thead>
+              <tr>
+                <th scope="col">Question</th>
+                <th scope="col">Route 1 &middot; external tool</th>
+                <th scope="col">Route 2 &middot; weighted plugin</th>
+                <th scope="col">Route 3 &middot; patch series</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <th scope="row">Core patches?</th>
+                <td data-route="Route 1"><strong>None.</strong> A standalone tool under
+                <code>tools/tres_billing_alloc/</code>; stdlib-only python3, no build step.</td>
+                <td data-route="Route 2"><strong>None in core.</strong> A loadable plugin plus
+                build glue; the multifactor port lives in
+                <code>src/plugins/priority/weighted/</code>.</td>
+                <td data-route="Route 3"><strong>Yes.</strong> Three commits across
+                <code>slurm/</code>, <code>src/common</code>, <code>src/slurmctld</code>,
+                <code>src/api</code> and the man page.</td>
+              </tr>
+              <tr>
+                <th scope="row">Fairshare correctness</th>
+                <td data-route="Route 1"><strong>Untouched.</strong> slurmctld keeps charging
+                partition <code>TRESBillingWeights</code>; only the offline reports see node
+                weights.</td>
+                <td data-route="Route 2"><strong>Yes, where rules match.</strong> Decay measures
+                usage with node weights; heterogeneous jobs, unmatched or disagreeing nodes fall
+                back to <code>calc_job_billable_tres()</code>.</td>
+                <td data-route="Route 3"><strong>Yes.</strong>
+                <code>calc_job_billable_tres()</code> resolves node weights before the partition
+                path; multifactor's <code>_apply_new_usage()</code> consumes the result.</td>
+              </tr>
+              <tr>
+                <th scope="row">DB / reporting coverage</th>
+                <td data-route="Route 1"><strong>Reports only.</strong> Per-job, per-node and
+                per-account tables plus optional JSON from slurmdbd exports; writes nothing
+                back; sacct stays unchanged.</td>
+                <td data-route="Route 2"><strong>None.</strong> sacct's Billing field, and
+                anything derived from it, keeps the controller's allocation-time billing
+                policy.</td>
+                <td data-route="Route 3"><strong>Yes.</strong> <code>billable_tres</code> is
+                exported to accounting storage and the Lua broker;
+                <code>scontrol show job</code> reports the weighted TRES string; cluster Billing
+                TRES sums the per-node values.</td>
+              </tr>
+              <tr>
+                <th scope="row">Upgrade burden</th>
+                <td data-route="Route 1"><strong>None on SLURM upgrades.</strong> Re-check the
+                rule engine's semantics if core <code>TRESBillingWeightsByFeature</code>
+                changes.</td>
+                <td data-route="Route 2"><strong>Rebuild per release.</strong> Upstream
+                multifactor factor changes must be re-ported into the plugin.</td>
+                <td data-route="Route 3"><strong>Rebase three commits per release.</strong>
+                Protocol pack/unpack sites and lock structs must stay in sync.</td>
+              </tr>
+              <tr>
+                <th scope="row">Who configures what</th>
+                <td data-route="Route 1"><strong>Billing operator:</strong> a weights file plus
+                a CLI run over accounting and node-feature exports. slurm.conf untouched.</td>
+                <td data-route="Route 2"><strong>slurmctld admin:</strong>
+                <code>PriorityType=priority/weighted</code> and
+                <code>PriorityParameters="billing_weights=...;node_weights=..."</code> in
+                slurm.conf.</td>
+                <td data-route="Route 3"><strong>Cluster admin:</strong>
+                <code>TRESBillingWeightsByFeature="..."</code> (optionally per-node
+                <code>TRESWeights</code> on <code>NodeName</code> lines) in slurm.conf, then
+                <code>scontrol reconfig</code>.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="routes">
+        <h2>The three routes</h2>
+
+        <article class="route-card" data-what-it-is="external-allocation-tool">
+          <div class="route-head">
+            <span class="route-num">Route 1</span>
+            <h3>External allocation tool</h3>
+            <code>feature/tres-billing-external-alloc</code>
+          </div>
+          <p class="what"><span class="what-label">What it is:</span> a stdlib-only python3 CLI
+          that prices recorded job usage by node features outside slurmctld, from slurmdbd
+          exports. Stock SLURM needs zero patches; the branch's own commit touches only
+          <code>tools/tres_billing_alloc/</code>.</p>
+<pre><code>gpu:CPU=0.5,GRES/gpu=10.0;gpu,large:CPU=0.25,GRES/gpu=5.0
+node:gpu-big-*:CPU=0.1,GRES/gpu=8.0
+default:CPU=1.0</code></pre>
+<pre><code>python3 tools/tres_billing_alloc/tres_alloc.py \
+    --tsv /var/lib/tres-alloc \
+    --weights /etc/slurm/tres-weights.conf \
+    --start 1796000000 --end 1796600000 --account research</code></pre>
+          <div class="route-cols">
+            <div>
+              <h4>Choose it when</h4>
+              <ul>
+                <li>You need chargeback reports and trend analysis, not live scheduling
+                behavior.</li>
+                <li>You cannot patch, rebuild or reconfigure the running controller.</li>
+                <li>You want per-job, per-node and per-account totals plus a JSON document for
+                downstream tooling.</li>
+              </ul>
+            </div>
+            <div>
+              <h4>What it costs</h4>
+              <ul>
+                <li>Fairshare and priority inside slurmctld keep charging partition weights;
+                sacct stays unchanged.</li>
+                <li>Node features are read as-of-now at export time, not as-of-job-runtime;
+                per-node usage shares are not modeled, so a multi-node GPU job over-attributes
+                GPU share to its idle node.</li>
+                <li>The rule engine mirrors core semantics by construction and review; there is
+                no test pinning it against the C implementation.</li>
+              </ul>
+            </div>
+          </div>
+          <p class="verify">Verify: <code>python3 tools/tres_billing_alloc/tests/run_tests.py</code>
+          runs 22 checks and ends with <code>ALL TESTS PASSED</code> (exit 0).</p>
+          <a class="guide-link" href="tres-billing-alloc.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            Operator guide: tres-billing-alloc.html
+          </a>
+        </article>
+
+        <article class="route-card" data-what-it-is="priority-weighted-plugin">
+          <div class="route-head">
+            <span class="route-num">Route 2</span>
+            <h3>priority/weighted plugin</h3>
+            <code>feature/priority-billing-weighted-plugin</code>
+          </div>
+          <p class="what"><span class="what-label">What it is:</span> a loadable priority
+          plugin - a port of <code>priority/multifactor</code> with one behavioral divergence -
+          that resolves a job's billing TRES weights from the nodes it was actually allocated,
+          so usage-based priority factors charge an expensive-hardware job more than an
+          identical job on cheap hardware inside one partition.</p>
+<pre><code>PriorityType=priority/weighted
+PriorityParameters="billing_weights=gpu+fast:CPU=0.25,GRES/gpu=10.0|gpu:CPU=0.5;node_weights=cn-[0-7]:CPU=2.0"</code></pre>
+          <div class="route-cols">
+            <div>
+              <h4>Choose it when</h4>
+              <ul>
+                <li>Fairshare and usage decay must see node weights, but core sources must stay
+                unpatched.</li>
+                <li>You can rebuild a loadable plugin per release without carrying a core patch
+                series.</li>
+                <li>Partition <code>TRESBillingWeights</code> should remain the fallback:
+                unmatched, disagreeing or heterogeneous jobs use the controller's unchanged
+                <code>calc_job_billable_tres()</code>.</li>
+              </ul>
+            </div>
+            <div>
+              <h4>What it costs</h4>
+              <ul>
+                <li>Accounting does not move: sacct's Billing field keeps the
+                allocation-time billing policy.</li>
+                <li>The plugin is a full multifactor port; upstream factor changes must be
+                re-ported, and switching plugins restarts decay bookkeeping (separate state
+                file).</li>
+                <li>One weight array per job: heterogeneous jobs and jobs whose nodes resolve
+                to different weights fall back. Rules match configured features only, and
+                running jobs keep their cached billable TRES until they start or resize.</li>
+              </ul>
+            </div>
+          </div>
+          <p class="verify">Verify: <code>make -C testsuite/slurm_unit/common check</code> runs
+          <code>billing-weights-test</code>; the suite reports <code>TOTAL: 4</code>,
+          <code>PASS: 4</code>.</p>
+          <a class="guide-link" href="priority-weighted.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            Operator guide: priority-weighted.html
+          </a>
+        </article>
+
+        <article class="route-card" data-what-it-is="core-patch-series">
+          <div class="route-head">
+            <span class="route-num">Route 3</span>
+            <h3>Core patch series</h3>
+            <code>feature/tres-billing-patch-series</code>
+          </div>
+          <p class="what"><span class="what-label">What it is:</span> the same feature
+          delivered as a three-commit patch series - option plumbing, a node-feature resolver
+          with a unit test, and billing consumers in slurmctld. Node weights reach accounting,
+          fairshare and the cluster-wide Billing TRES count.</p>
+<pre><code>TRESBillingWeightsByFeature="gpu:CPU=0.5,GRES/gpu=10.0;gpu,large:CPU=0.25"</code></pre>
+          <div class="route-cols">
+            <div>
+              <h4>Choose it when</h4>
+              <ul>
+                <li>Accounting (sacct Billing TRES), fairshare and cluster totals must all move
+                together.</li>
+                <li>You can maintain patched or rebased binaries for every SLURM release.</li>
+                <li>You want the feature upstreamable as a clean series rather than a fork.</li>
+              </ul>
+            </div>
+            <div>
+              <h4>What it costs</h4>
+              <ul>
+                <li>Every rebase must keep all six protocol pack/unpack sites and the lock
+                structs in sync; the series is not bisectable per commit (C2 does not compile
+                alone).</li>
+                <li>Behavior change on merge: <code>NodeName TRESWeights</code> starts
+                affecting billing (upstream parsed it but never used it), so existing clusters
+                will see fairshare and accounting numbers move.</li>
+                <li>No integration-testsuite coverage and no runtime setter: deployment is
+                slurm.conf plus <code>scontrol reconfig</code>; the unit test plus the build
+                are the verification surface.</li>
+              </ul>
+            </div>
+          </div>
+          <p class="verify">Verify: <code>make -C testsuite/slurm_unit/common check</code> runs
+          <code>tres-billing-test</code>; the suite reports <code># TOTAL: 3</code>,
+          <code># PASS: 3</code>, <code># FAIL: 0</code>. After deploy,
+          <code>scontrol show config | grep TRESBillingWeightsByFeature</code> shows the
+          parsed option.</p>
+          <a class="guide-link" href="tres-billing-patch-series.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>
+            Operator guide: tres-billing-patch-series.html
+          </a>
+        </article>
+      </section>
+
+      <section id="shared">
+        <h2>What they share</h2>
+        <p>All three routes price resources with the same rule syntax and match nodes the same
+        way, so weights written for one can be re-expressed for another:</p>
+        <ul class="shared-list">
+          <li>Weights are comma-separated <code>&lt;TRES Type&gt;=&lt;Numeric Weight&gt;</code>
+          pairs, the same form as the partition <code>TRESBillingWeights</code> option.</li>
+          <li>A node matches an entry when its features contain <strong>ALL</strong> of the
+          entry's features; feature names compare case-insensitively as exact tokens, and
+          <code>a|b</code> alternatives are <strong>not</strong> expanded.</li>
+          <li>When several entries match, the one with the <strong>most features</strong> wins;
+          ties break by configured order.</li>
+          <li>Invalid entries are logged and skipped, never fatal.</li>
+        </ul>
+        <p>Where they differ:</p>
+        <ul class="shared-list">
+          <li><strong>Feature separator inside an entry:</strong> routes 1 and 3 use commas
+          (<code>gpu,large:...</code>); route 2 uses <code>+</code> (<code>gpu+fast:...</code>)
+          because <code>|</code> and <code>;</code> already carry rule and key separation inside
+          <code>PriorityParameters</code>.</li>
+          <li><strong>Per-node override:</strong> route 1 uses <code>node:&lt;glob&gt;:</code>
+          lines in its weights file; route 2 uses <code>node_weights=&lt;glob&gt;:</code> in
+          <code>PriorityParameters</code>; route 3 uses per-node
+          <code>TRESWeights</code> on <code>NodeName</code> lines.</li>
+          <li><strong>Feature source:</strong> route 1 matches the features as exported from the
+          controller now; route 2 matches configured features only; route 3 matches active
+          features, falling back to configured ones.</li>
+          <li><strong>Fallback when nothing matches:</strong> route 1 uses its
+          <code>default:</code> line, then bills the node as unweighted (cost 0); route 2 falls
+          back to the controller (partition <code>TRESBillingWeights</code>, then CPU count);
+          route 3 falls back to per-node <code>TRESWeights</code>, then the partition path.</li>
+        </ul>
+        <p class="muted">This page is committed identically on all three branches. Each branch
+        carries only its own operator guide, so the two sibling links on any single branch
+        resolve only where the three branches' docs are published side by side.</p>
+      </section>
+    </main>
+  </div>
+
+  <footer class="page">
+    <p>Configuration syntax, flags, paths and test names quoted from the three branches'
+    sources and guides; nothing on this page is verified beyond the branch heads listed in the
+    header. Branches: <code>feature/tres-billing-external-alloc</code>,
+    <code>feature/priority-billing-weighted-plugin</code>,
+    <code>feature/tres-billing-patch-series</code>.</p>
+  </footer>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById("themeBtn");
+  var stored = null;
+  try { stored = localStorage.getItem("tres-docs-theme"); } catch (e) {}
+  if (stored === "light" || stored === "dark") root.setAttribute("data-theme", stored);
+  btn.addEventListener("click", function () {
+    var current = root.getAttribute("data-theme");
+    if (!current) {
+      current = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    var next = current === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("tres-docs-theme", next); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
