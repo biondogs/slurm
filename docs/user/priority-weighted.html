@@ -1,0 +1,1263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>priority/weighted - node-aware billing weights for Slurm priorities</title>
+<meta name="description" content="Operator guide for the priority/weighted Slurm priority plugin: per-node TRES billing weights resolved inside the plugin from PriorityParameters.">
+<style>
+/* ------------------------------------------------------------------
+   Design tokens. Every color, radius, shadow and space below is one of
+   these variables; components never carry literal values.
+   ------------------------------------------------------------------ */
+:root {
+  color-scheme: light dark;
+
+  /* surfaces */
+  --bg: #f6f5f2;
+  --bg-raised: #fdfdfc;
+  --bg-sunken: #edebe6;
+  --bg-code: #f0efeb;
+  --bg-pre: #262a30;
+
+  /* inks */
+  --ink: #232830;
+  --ink-soft: #4d5560;
+  --ink-faint: #79816c;
+  --ink-inverse: #e8e9e4;
+
+  /* lines */
+  --line: #d8d5cd;
+  --line-strong: #b9b5aa;
+
+  /* single accent: a deep pine green, used for links, keywords,
+     diagram highlights. No stripes, no outlines - text ink only. */
+  --accent: #1f6f5c;
+  --accent-ink: #1a5c4d;
+  --accent-wash: #e2ede8;
+
+  /* diagram + icon inks */
+  --diagram-box: #fdfdfc;
+  --diagram-box-alt: #e9efe9;
+  --diagram-stroke: #8a9184;
+  --diagram-arrow: #57604f;
+  --warn-ink: #8a5a00;
+  --warn-wash: #f4ecd9;
+
+  --radius-s: 4px;
+  --radius-m: 8px;
+  --shadow-card: 0 1px 2px rgba(30, 32, 28, 0.06);
+
+  --font-body: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, "Liberation Mono", Menlo, monospace;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  --text-s: 0.8125rem;
+  --text-body: 0.9375rem;
+  --text-lead: 1.0625rem;
+  --text-h3: 1.25rem;
+  --text-h2: 1.5625rem;
+  --text-h1: 2rem;
+
+  --measure: 68ch;
+  --toc-width: 216px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #171a1e;
+    --bg-raised: #1f2329;
+    --bg-sunken: #12151a;
+    --bg-code: #23282f;
+    --bg-pre: #10131a;
+
+    --ink: #d9dcd6;
+    --ink-soft: #a7ada6;
+    --ink-faint: #7d8478;
+    --ink-inverse: #20241f;
+
+    --line: #333941;
+    --line-strong: #4a515b;
+
+    --accent: #6fc0a8;
+    --accent-ink: #8fd4bf;
+    --accent-wash: #1d2b26;
+
+    --diagram-box: #23282f;
+    --diagram-box-alt: #1d2b26;
+    --diagram-stroke: #5a6257;
+    --diagram-arrow: #9aa294;
+    --warn-ink: #d9a441;
+    --warn-wash: #2b2517;
+
+    --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* Manual theme override via the in-page toggle. */
+:root[data-theme="light"] {
+  --bg: #f6f5f2;
+  --bg-raised: #fdfdfc;
+  --bg-sunken: #edebe6;
+  --bg-code: #f0efeb;
+  --bg-pre: #262a30;
+  --ink: #232830;
+  --ink-soft: #4d5560;
+  --ink-faint: #79816c;
+  --ink-inverse: #e8e9e4;
+  --line: #d8d5cd;
+  --line-strong: #b9b5aa;
+  --accent: #1f6f5c;
+  --accent-ink: #1a5c4d;
+  --accent-wash: #e2ede8;
+  --diagram-box: #fdfdfc;
+  --diagram-box-alt: #e9efe9;
+  --diagram-stroke: #8a9184;
+  --diagram-arrow: #57604f;
+  --warn-ink: #8a5a00;
+  --warn-wash: #f4ecd9;
+  --shadow-card: 0 1px 2px rgba(30, 32, 28, 0.06);
+}
+
+:root[data-theme="dark"] {
+  --bg: #171a1e;
+  --bg-raised: #1f2329;
+  --bg-sunken: #12151a;
+  --bg-code: #23282f;
+  --bg-pre: #10131a;
+  --ink: #d9dcd6;
+  --ink-soft: #a7ada6;
+  --ink-faint: #7d8478;
+  --ink-inverse: #20241f;
+  --line: #333941;
+  --line-strong: #4a515b;
+  --accent: #6fc0a8;
+  --accent-ink: #8fd4bf;
+  --accent-wash: #1d2b26;
+  --diagram-box: #23282f;
+  --diagram-box-alt: #1d2b26;
+  --diagram-stroke: #5a6257;
+  --diagram-arrow: #9aa294;
+  --warn-ink: #d9a441;
+  --warn-wash: #2b2517;
+  --shadow-card: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* ------------------------------------------------------------------
+   Base
+   ------------------------------------------------------------------ */
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: var(--text-body);
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--accent-wash); color: var(--ink); }
+
+a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-thickness: 1px;
+}
+a:hover { color: var(--accent); }
+a:focus-visible, button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-s);
+}
+
+h1, h2, h3 { line-height: 1.25; font-weight: 650; letter-spacing: -0.01em; }
+h1 { font-size: var(--text-h1); margin: 0 0 var(--space-3); }
+h2 {
+  font-size: var(--text-h2);
+  margin: var(--space-8) 0 var(--space-4);
+  padding-top: var(--space-2);
+}
+h3 { font-size: var(--text-h3); margin: var(--space-6) 0 var(--space-3); }
+p { margin: 0 0 var(--space-4); max-width: var(--measure); }
+ul, ol { margin: 0 0 var(--space-4); padding-left: var(--space-5); max-width: var(--measure); }
+li { margin-bottom: var(--space-2); }
+li::marker { color: var(--ink-faint); }
+
+strong { font-weight: 650; }
+
+code {
+  font-family: var(--font-mono);
+  font-size: 0.875em;
+  background: var(--bg-code);
+  border-radius: var(--radius-s);
+  padding: 1px 5px;
+  overflow-wrap: break-word;
+}
+
+pre {
+  margin: 0 0 var(--space-5);
+  background: var(--bg-pre);
+  color: var(--ink-inverse);
+  border-radius: var(--radius-m);
+  padding: var(--space-4);
+  overflow-x: auto;
+  font-family: var(--font-mono);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  tab-size: 8;
+  box-shadow: var(--shadow-card);
+}
+pre code {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  font-size: inherit;
+  color: inherit;
+  overflow-wrap: normal;
+  white-space: pre;
+}
+
+figure {
+  margin: var(--space-5) 0 var(--space-6);
+}
+/* Diagrams keep their text readable on narrow screens by scrolling
+   horizontally inside the figure instead of shrinking below legibility. */
+.diagram-scroll { overflow-x: auto; }
+@media (max-width: 800px) {
+  .diagram-scroll svg { min-width: 700px; }
+}
+figcaption {
+  margin-top: var(--space-2);
+  font-size: var(--text-s);
+  color: var(--ink-soft);
+  max-width: var(--measure);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  margin: 0;
+  font-size: var(--text-s);
+  font-variant-numeric: tabular-nums;
+}
+.table-wrap {
+  overflow-x: auto;
+  margin: 0 0 var(--space-5);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  background: var(--bg-raised);
+  box-shadow: var(--shadow-card);
+}
+.table-wrap table { min-width: 560px; }
+th, td {
+  text-align: left;
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--line);
+  vertical-align: top;
+}
+th {
+  font-weight: 650;
+  color: var(--ink-soft);
+  border-bottom: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+td code { white-space: nowrap; }
+
+.note {
+  background: var(--bg-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-m);
+  padding: var(--space-4) var(--space-4);
+  margin: 0 0 var(--space-5);
+  max-width: var(--measure);
+  box-shadow: var(--shadow-card);
+}
+.note p:last-child { margin-bottom: 0; }
+.note .note-title {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font-weight: 650;
+  margin-bottom: var(--space-2);
+}
+.note .note-title svg { flex: none; }
+
+.note.warn { background: var(--warn-wash); border-color: var(--line); }
+.note.warn .note-title { color: var(--warn-ink); }
+
+.icon { width: 16px; height: 16px; vertical-align: -3px; }
+
+/* ------------------------------------------------------------------
+   Page shell: content column + sticky TOC on wide screens
+   ------------------------------------------------------------------ */
+.shell {
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 0 var(--space-5);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-6);
+}
+
+main {
+  max-width: 900px;
+  min-width: 0;
+  padding-bottom: var(--space-8);
+}
+
+header.page-head {
+  padding: var(--space-7) 0 var(--space-5);
+  border-bottom: 1px solid var(--line);
+  margin-bottom: var(--space-6);
+}
+.page-head .kicker {
+  font-size: var(--text-s);
+  color: var(--ink-soft);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  margin-bottom: var(--space-2);
+}
+.page-head .lede {
+  font-size: var(--text-lead);
+  color: var(--ink-soft);
+  max-width: 62ch;
+}
+.head-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-4);
+}
+.head-tools > div { min-width: 0; flex: 1 1 240px; }
+
+#theme-toggle {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-width: 44px;
+  min-height: 44px;
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-raised);
+  color: var(--ink);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-m);
+  font: inherit;
+  font-size: var(--text-s);
+  cursor: pointer;
+  margin-left: auto;
+}
+#theme-toggle:hover { background: var(--bg-sunken); }
+#theme-toggle svg { flex: none; }
+#theme-toggle .label-sun, #theme-toggle .label-moon { display: none; }
+
+nav.toc {
+  display: none;
+}
+nav.toc ol {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+nav.toc li { margin-bottom: var(--space-1); }
+nav.toc a {
+  display: block;
+  padding: var(--space-1) var(--space-2);
+  color: var(--ink-soft);
+  text-decoration: none;
+  font-size: var(--text-s);
+  border-radius: var(--radius-s);
+}
+nav.toc a:hover { color: var(--ink); background: var(--bg-sunken); }
+
+@media (min-width: 1024px) {
+  .shell {
+    grid-template-columns: var(--toc-width) minmax(0, 1fr);
+    align-items: start;
+  }
+  nav.toc {
+    display: block;
+    position: sticky;
+    top: var(--space-5);
+    max-height: calc(100vh - var(--space-6));
+    overflow-y: auto;
+    padding: var(--space-4) 0;
+  }
+  nav.toc .toc-title {
+    font-size: var(--text-s);
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    margin: 0 0 var(--space-3) var(--space-2);
+  }
+}
+
+/* Narrow screens: TOC becomes a horizontal link block under the header. */
+@media (max-width: 1023px) {
+  nav.toc-mobile {
+    display: block;
+    margin-bottom: var(--space-6);
+  }
+  nav.toc-mobile .toc-title {
+    font-size: var(--text-s);
+    font-weight: 650;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--ink-faint);
+    margin-bottom: var(--space-2);
+  }
+  nav.toc-mobile ul {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--space-2);
+  }
+  nav.toc-mobile a {
+    display: inline-block;
+    padding: var(--space-2) var(--space-3);
+    min-height: 32px;
+    background: var(--bg-raised);
+    border: 1px solid var(--line);
+    border-radius: var(--radius-m);
+    color: var(--ink-soft);
+    text-decoration: none;
+    font-size: var(--text-s);
+  }
+  nav.toc-mobile a:hover { color: var(--ink); background: var(--bg-sunken); }
+}
+@media (min-width: 1024px) {
+  nav.toc-mobile { display: none; }
+}
+
+section { scroll-margin-top: var(--space-5); }
+
+footer.page-foot {
+  border-top: 1px solid var(--line);
+  margin-top: var(--space-7);
+  padding: var(--space-5) 0 var(--space-7);
+  color: var(--ink-soft);
+  font-size: var(--text-s);
+  max-width: var(--measure);
+}
+
+/* Diagram SVGs pick up theme colors from these classes. */
+svg text { font-family: var(--font-body); }
+.dg-box { fill: var(--diagram-box); stroke: var(--diagram-stroke); stroke-width: 1; }
+.dg-box-alt { fill: var(--diagram-box-alt); stroke: var(--diagram-stroke); stroke-width: 1; }
+.dg-dashed { stroke-dasharray: 4 3; }
+.dg-title { fill: var(--ink); font-size: 13px; font-weight: 650; }
+.dg-label { fill: var(--ink-soft); font-size: 11.5px; }
+.dg-mono { fill: var(--ink-soft); font-size: 11px; font-family: var(--font-mono); }
+.dg-accent { fill: var(--accent-ink); font-size: 11.5px; font-weight: 650; }
+.dg-arrow { stroke: var(--diagram-arrow); stroke-width: 1.4; fill: none; }
+.dg-arrow-head { fill: var(--diagram-arrow); }
+
+@media (max-width: 480px) {
+  h1 { font-size: 1.625rem; }
+  h2 { font-size: 1.3125rem; }
+  .shell { padding: 0 var(--space-4); }
+  pre { font-size: 0.75rem; }
+}
+</style>
+</head>
+<body>
+<div class="shell">
+
+<nav class="toc" aria-label="Table of contents">
+  <p class="toc-title">Contents</p>
+  <ol>
+    <li><a href="#problem">The problem</a></li>
+    <li><a href="#how">How it works</a></li>
+    <li><a href="#precedence">Weight precedence</a></li>
+    <li><a href="#install">Install and deploy</a></li>
+    <li><a href="#knobs">Configuration knobs</a></li>
+    <li><a href="#examples">Worked examples</a></li>
+    <li><a href="#edges">Behavioral edge cases</a></li>
+    <li><a href="#trouble">Troubleshooting and FAQ</a></li>
+    <li><a href="#not">What this does not do</a></li>
+    <li><a href="#verify">Verifying a deployment</a></li>
+  </ol>
+</nav>
+
+<div>
+<header class="page-head">
+  <div class="head-tools">
+    <div>
+      <p class="kicker">Slurm operator guide &middot; branch feature/priority-billing-weighted-plugin</p>
+      <h1>Node-aware billing weights via priority/weighted</h1>
+      <p class="lede">A drop-in replacement for the multifactor priority plugin that resolves TRES
+      billing weights per allocated node, so usage-based priority factors can charge an
+      expensive-hardware job more than an identical job on cheap hardware inside one
+      partition.</p>
+    </div>
+    <button id="theme-toggle" type="button" aria-label="Switch between light and dark theme">
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="3.5" fill="none" stroke="currentColor" stroke-width="1.4"/><g stroke="currentColor" stroke-width="1.4" stroke-linecap="round"><path d="M8 1v2M8 13v2M1 8h2M13 8h2M3 3l1.4 1.4M11.6 11.6L13 13M13 3l-1.4 1.4M4.4 11.6L3 13"/></g></svg>
+      <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M13.5 9.5A6 6 0 0 1 6.5 2.5a6 6 0 1 0 7 7z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/></svg>
+      <span>Theme</span>
+    </button>
+  </div>
+</header>
+
+<nav class="toc-mobile" aria-label="Table of contents (compact)">
+  <p class="toc-title">Contents</p>
+  <ul>
+    <li><a href="#problem">The problem</a></li>
+    <li><a href="#how">How it works</a></li>
+    <li><a href="#precedence">Weight precedence</a></li>
+    <li><a href="#install">Install and deploy</a></li>
+    <li><a href="#knobs">Configuration</a></li>
+    <li><a href="#examples">Examples</a></li>
+    <li><a href="#edges">Edge cases</a></li>
+    <li><a href="#trouble">Troubleshooting</a></li>
+    <li><a href="#not">Limitations</a></li>
+    <li><a href="#verify">Verifying</a></li>
+  </ul>
+</nav>
+
+<main>
+
+<!-- ================================================================ -->
+<section id="problem">
+<h2>The problem this solves</h2>
+
+<p>Slurm's usage-based priority factors (Fairshare, Age, JobSize, and the
+TRES usage factor) decay an association's usage against a job's
+<strong>billable TRES</strong>. Upstream, that number is weighted by the
+partition's <code>TRESBillingWeights</code>, a single weight set per
+partition. Inside one partition, a job on a 4-GPU node and a byte-identical
+job on a plain CPU node therefore decay fairshare at the same rate: the
+scheduler cannot see that the GPU job consumed something scarier.</p>
+
+<p>The <code>priority/weighted</code> plugin fixes that without adding a new
+slurm.conf option and without patching the controller. It is a port of
+<code>priority/multifactor</code> with one behavioral divergence: when the
+priority machinery asks for a running job's billable TRES, the plugin first
+tries to resolve a weight array from <strong>the nodes the job was actually
+allocated</strong>, using rules you write in <code>PriorityParameters</code>.
+If nothing matches, or the job's nodes disagree, the controller's ordinary
+calculation runs unchanged and the partition's
+<code>TRESBillingWeights</code> stays the fallback.</p>
+
+<p>Everything else - factors, decay thread, fair tree, reconfigure behavior -
+is the same multifactor code, ported. A site already tuned on
+<code>priority/multifactor</code> keeps its <code>PriorityWeight*</code>
+knobs.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="how">
+<h2>How it works</h2>
+
+<p><code>priority/weighted</code> is an out-of-tree-style loadable priority
+plugin: <code>PriorityType=priority/weighted</code> makes slurmctld
+<code>dlopen()</code> the plugin's shared object and call its exported
+symbols (<code>init</code>, <code>priority_p_set</code>,
+<code>priority_p_reconfig</code>, <code>priority_p_thread_start</code>, ...),
+exactly like multifactor. The plugin runs inside the slurmctld process and
+brings three pieces with it:</p>
+
+<ul>
+  <li><strong>The multifactor port</strong> (<code>priority_weighted.c</code>):
+  the priority factors and the background decay thread, with the one
+  divergence described below.</li>
+  <li><strong>The billing-weight resolver</strong>
+  (<code>billing_weights.c</code>): parses the <code>billing_weights</code>
+  and <code>node_weights</code> keys out of <code>PriorityParameters</code>
+  and resolves a weight array per node or per allocation.</li>
+  <li><strong>Fair tree</strong> (<code>fair_tree.c</code>): ported
+  unchanged from multifactor.</li>
+</ul>
+
+<p>The single divergence sits in the usage-decay integration point. In
+multifactor, the decay loop calls the controller's
+<code>calc_job_billable_tres()</code>. In this plugin, that one call site is
+replaced by <code>_job_billable_tres()</code> in
+<code>priority_weighted.c</code>, which asks the resolver for the job's nodes
+and, when they agree on weights, computes the weighted sum with the public
+<code>assoc_mgr_tres_weighted()</code>. The result is cached on the job
+record and only recomputed while the job is new or was resized - the same
+guard the controller's own calculation uses.</p>
+
+<figure>
+<div class="diagram-scroll">
+<svg viewBox="0 0 720 400" role="img" aria-label="Architecture diagram: inside slurmctld, the priority/weighted plugin is dlopen'ed next to the multifactor port; the billing weights resolver reads PriorityParameters and node config records; resolution happens while the assoc manager locks are held.">
+  <!-- slurmctld boundary -->
+  <rect class="dg-box" x="8" y="8" width="704" height="384" rx="10"/>
+  <text class="dg-title" x="24" y="34">slurmctld</text>
+
+  <!-- config source -->
+  <rect class="dg-box-alt" x="28" y="56" width="196" height="72" rx="6"/>
+  <text class="dg-title" x="40" y="78">slurm.conf</text>
+  <text class="dg-mono" x="40" y="96">PriorityType=priority/weighted</text>
+  <text class="dg-mono" x="40" y="112">PriorityParameters="..."</text>
+
+  <!-- plugin box -->
+  <rect class="dg-box" x="264" y="52" width="428" height="240" rx="8"/>
+  <text class="dg-title" x="280" y="76">priority_weighted.so (dlopen'ed plugin)</text>
+
+  <rect class="dg-box-alt" x="280" y="92" width="190" height="60" rx="6"/>
+  <text class="dg-title" x="292" y="112">multifactor port</text>
+  <text class="dg-label" x="292" y="130">priority_weighted.c</text>
+  <text class="dg-label" x="292" y="144">factors + decay thread</text>
+
+  <rect class="dg-box-alt" x="486" y="92" width="190" height="60" rx="6"/>
+  <text class="dg-title" x="498" y="112">billing_weights resolver</text>
+  <text class="dg-label" x="498" y="130">billing_weights.c</text>
+  <text class="dg-label" x="498" y="144">rule parsing + match</text>
+
+  <rect class="dg-box-alt" x="280" y="168" width="190" height="48" rx="6"/>
+  <text class="dg-title" x="292" y="188">fair_tree.c</text>
+  <text class="dg-label" x="292" y="204">ported unchanged</text>
+
+  <rect class="dg-box" x="486" y="168" width="190" height="104" rx="6"/>
+  <text class="dg-title" x="498" y="188">_job_billable_tres()</text>
+  <text class="dg-label" x="498" y="206">decay path: per-job weights</text>
+  <text class="dg-label" x="498" y="222">assoc_mgr_tres_weighted()</text>
+  <text class="dg-label" x="498" y="238">cache on job record</text>
+  <text class="dg-label" x="498" y="254">new job or resized only</text>
+
+  <!-- core fallback -->
+  <rect class="dg-box dg-dashed" x="28" y="316" width="428" height="60" rx="6"/>
+  <text class="dg-title" x="44" y="338">controller calc_job_billable_tres()</text>
+  <text class="dg-label" x="44" y="356">unchanged fallback: TRESBillingWeightsByFeature /</text>
+  <text class="dg-label" x="44" y="370">NodeName TRESWeights, then partition TRESBillingWeights</text>
+
+  <!-- node records -->
+  <rect class="dg-box-alt" x="486" y="316" width="190" height="60" rx="6"/>
+  <text class="dg-title" x="498" y="338">node config records</text>
+  <text class="dg-label" x="498" y="356">configured Features= only</text>
+  <text class="dg-label" x="498" y="370">(never the active-feature list)</text>
+
+  <!-- arrows -->
+  <path class="dg-arrow" d="M224 92 H 260"/>
+  <path class="dg-arrow dg-arrow-head" d="M260 92 l -8 -4 v 8 z" stroke="none"/>
+  <text class="dg-label" x="228" y="84">reconfig</text>
+
+  <path class="dg-arrow" d="M470 122 H 482"/>
+  <path class="dg-arrow dg-arrow-head" d="M484 122 l -8 -4 v 8 z" stroke="none"/>
+  <text class="dg-label" x="352" y="112">passes rule strings</text>
+
+  <path class="dg-arrow" d="M581 152 V 164"/>
+  <path class="dg-arrow dg-arrow-head" d="M581 164 l -4 -8 h 8 z" stroke="none"/>
+
+  <path class="dg-arrow" d="M500 272 V 296 H 240 V 312"/>
+  <path class="dg-arrow dg-arrow-head" d="M240 316 l -4 -8 h 8 z" stroke="none"/>
+  <text class="dg-label" x="286" y="284">no match / disagreement:</text>
+  <text class="dg-label" x="286" y="268">controller calculation runs</text>
+
+  <path class="dg-arrow" d="M620 272 V 312"/>
+  <path class="dg-arrow dg-arrow-head" d="M620 316 l -4 -8 h 8 z" stroke="none"/>
+  <text class="dg-label" x="628" y="296">resolver reads</text>
+</svg>
+</div>
+<figcaption>The plugin sits inside slurmctld. slurm.conf hands the whole
+<code>PriorityParameters</code> string to the plugin; the resolver matches it
+against each allocated node's configured features or name; the decay path
+uses the resolved weights, or falls back to the controller's unchanged
+calculation.</figcaption>
+</figure>
+
+<h3>Where the locks are</h3>
+
+<p>The decay path reaches the resolver while slurmctld holds the job lock
+and, inside <code>_apply_new_usage()</code>, the assoc manager's
+<code>tres</code> read lock. Two consequences shape the design, both visible
+in the source comments:</p>
+
+<ul>
+  <li><strong>Configured features only.</strong> The resolver reads a node's
+  feature list from its <em>config record</em> (<code>config_ptr-&gt;feature</code>),
+  not from the features slurmd reports as active. Active features are
+  rewritten under the node write lock; slurmctld takes the job lock before
+  node locks, so taking a node lock from inside a priority computation would
+  deadlock against a concurrent node update. Config records are only replaced
+  at reconfigure, which already holds the job write lock the plugin's
+  callers hold.</li>
+  <li><strong>A <code>locked</code> flag on every resolver entry point.</strong>
+  The parsed rules can be rebuilt lazily after the cluster TRES count
+  changes, and that rebuild parses weight strings under the assoc manager's
+  <code>tres</code> lock. The decay thread already holds that lock when it
+  resolves weights, so it passes <code>locked = true</code> and the rebuild
+  must not try to take the lock again.</li>
+</ul>
+
+<p>Rule parsing itself happens in exactly two places: plugin
+<code>init()</code> and <code>priority_p_reconfig()</code>, both of which run
+while slurmctld holds the job write lock. That is why a
+<code>scontrol update</code>-style reconfigure picks up new rules, and why no
+other code path mutates the parsed rules.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="precedence">
+<h2>Weight precedence</h2>
+
+<p>For a single node, weights are taken from the first source that matches:</p>
+
+<ol>
+  <li>A <code>node_weights</code> rule whose name glob matches the node name
+  (case-insensitive; the first matching rule wins).</li>
+  <li>A <code>billing_weights</code> rule whose feature list the node
+  carries; the rule with the most features wins, ties keep configured
+  order.</li>
+  <li>Nothing matches: the controller's <code>calc_job_billable_tres()</code>
+  runs unchanged. That calculation first tries the core's own node-level
+  sources (<code>TRESBillingWeightsByFeature</code>, then a
+  <code>NodeName</code>'s <code>TRESWeights</code>), then the partition's
+  <code>TRESBillingWeights</code> - or the job's CPU count if the partition
+  defines none.</li>
+</ol>
+
+<p>The plugin's two rule sources sit above the core's node-level options in
+that chain; the plugin deliberately adds no source of its own beyond
+<code>PriorityParameters</code>.</p>
+
+<figure>
+<div class="diagram-scroll">
+<svg viewBox="0 0 720 300" role="img" aria-label="Precedence diagram: node name rules win over feature rules, which win over the partition fallback.">
+  <rect class="dg-box" x="8" y="8" width="704" height="284" rx="10"/>
+
+  <rect class="dg-box-alt" x="32" y="40" width="200" height="88" rx="6"/>
+  <text class="dg-accent" x="48" y="64">1. node_weights</text>
+  <text class="dg-label" x="48" y="82">node name glob rules</text>
+  <text class="dg-label" x="48" y="98">first match wins,</text>
+  <text class="dg-label" x="48" y="114">case-insensitive glob</text>
+
+  <rect class="dg-box-alt" x="260" y="40" width="200" height="88" rx="6"/>
+  <text class="dg-accent" x="276" y="64">2. billing_weights</text>
+  <text class="dg-label" x="276" y="82">feature rules;</text>
+  <text class="dg-label" x="276" y="98">all listed features required;</text>
+  <text class="dg-label" x="276" y="114">most features wins</text>
+
+  <rect class="dg-box dg-dashed" x="488" y="40" width="200" height="88" rx="6"/>
+  <text class="dg-title" x="504" y="64">3. partition fallback</text>
+  <text class="dg-label" x="504" y="82">controller calculation:</text>
+  <text class="dg-label" x="504" y="98">TRESBillingWeights of</text>
+  <text class="dg-label" x="504" y="114">the job's partition</text>
+
+  <path class="dg-arrow" d="M232 84 H 256"/>
+  <path class="dg-arrow dg-arrow-head" d="M256 84 l -8 -4 v 8 z" stroke="none"/>
+  <path class="dg-arrow" d="M460 84 H 484"/>
+  <path class="dg-arrow dg-arrow-head" d="M484 84 l -8 -4 v 8 z" stroke="none"/>
+  <text class="dg-label" x="234" y="74">no match</text>
+  <text class="dg-label" x="462" y="74">no match</text>
+
+  <text class="dg-title" x="32" y="168">Job level: one weight array per job</text>
+  <text class="dg-label" x="32" y="190">A job is billed with ONE weight array. Node-level weights apply only when every</text>
+  <text class="dg-label" x="32" y="208">node allocated to the job resolves to the same weights. Heterogeneous jobs (het</text>
+  <text class="dg-label" x="32" y="226">jobs) never use node-level weights at all.</text>
+
+  <rect class="dg-box-alt" x="32" y="244" width="656" height="34" rx="6"/>
+  <text class="dg-mono" x="48" y="266">mixed or unmatched allocation  ->  whole job falls back to partition weights</text>
+</svg>
+</div>
+<figcaption>Per-node precedence (top) and the one-weight-array-per-job rule
+(bottom). "Mixed" includes an allocation that combines a rule-matched node
+with an unmatched one, or two nodes that match different rules.</figcaption>
+</figure>
+
+<p>A worked example of the whole chain. Say a partition has no
+<code>TRESBillingWeights</code> and the configuration is:</p>
+
+<pre><code>PriorityType=priority/weighted
+PriorityParameters="billing_weights=gpu+fast:CPU=0.25,GRES/gpu=10.0|gpu:CPU=0.5;node_weights=cn-[0-7]:CPU=2.0"</code></pre>
+
+<ul>
+  <li>A node named <code>cn-3</code> with feature <code>gpu</code>: the name
+  rule <code>cn-[0-7]</code> matches first, so it is billed with
+  <code>CPU=2.0</code> and nothing else - the feature rules never get a
+  say.</li>
+  <li>A node named <code>gx-1</code> with features <code>gpu,fast</code>: no
+  name rule matches; the <code>gpu+fast</code> rule carries two features and
+  beats the one-feature <code>gpu</code> rule, so it is billed
+  <code>CPU=0.25,GRES/gpu=10.0</code>.</li>
+  <li>A node named <code>gx-2</code> with feature <code>gpu</code> only: it
+  matches the second feature rule, <code>CPU=0.5</code>.</li>
+  <li>A plain CPU node <code>w-9</code>: nothing matches; a job landing only
+  there is billed from the partition, and since this partition defines none,
+  from its CPU count.</li>
+</ul>
+
+<p>A job spread over <code>cn-3</code> and <code>gx-1</code> resolves two
+different weight arrays, so the job falls back to the partition weights as a
+whole. Node-level weights are never mixed within one job.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="install">
+<h2>Install and deploy</h2>
+
+<p>This is a source-level feature: the plugin is built as part of the tree
+and installed with it. There is no separate package.</p>
+
+<h3>Build and install</h3>
+
+<p>On a build machine with the usual Slurm toolchain (autotools, compilers,
+libtool):</p>
+
+<pre><code>./configure --prefix=/usr/local
+make -j"$(nproc)"
+sudo make install</code></pre>
+
+<p>The build produces <code>priority_weighted.la</code> (a shared object,
+<code>priority_weighted.so</code>) under
+<code>src/plugins/priority/weighted/.libs/</code> and installs it into the
+plugin directory - by default the library directory
+(<code>$(pkglibdir)</code>, typically <code>/usr/local/lib/slurm</code>),
+which is also the default <code>PluginDir</code> if you set one in
+slurm.conf. slurmctld finds the plugin by turning
+<code>PriorityType=priority/weighted</code> into the file name
+<code>priority_weighted.so</code> (slashes become underscores) and loading it
+from <code>PluginDir</code>.</p>
+
+<div class="note">
+  <p class="note-title">
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M8 7v4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="4.6" r="0.9" fill="currentColor"/></svg>
+    Version skew check
+  </p>
+  <p>The plugin binary must come from the same source tree and version as
+  the running slurmctld. Deploy the whole package, not just the
+  <code>.so</code>.</p>
+</div>
+
+<h3>Enable it</h3>
+
+<ol>
+  <li>Set <code>PriorityType=priority/weighted</code> in slurm.conf.</li>
+  <li>Keep or port your existing <code>PriorityWeight*</code> settings -
+  they are read exactly as multifactor reads them.</li>
+  <li>Add the <code>PriorityParameters</code> rules (next section).</li>
+  <li>Restart slurmctld, or run <code>scontrol reconfig</code>; rule parsing
+  is hooked into both plugin init and reconfigure.</li>
+</ol>
+
+<p>Fairshare and Age factors need slurmdbd with accounting, same as
+multifactor. If <code>PriorityWeightFairshare</code> is set but no
+association data is reachable, the plugin refuses to start with a fatal
+error naming itself, rather than silently running without fairshare.</p>
+
+<div class="note warn">
+  <p class="note-title">
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.8 15 14H1z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><path d="M8 6.5v3.5" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/><circle cx="8" cy="12" r="0.9" fill="currentColor"/></svg>
+    Switching plugins resets decay bookkeeping
+  </p>
+  <p>The decay thread persists its state in a plugin-private state file
+  (<code>priority_weighted_last_decay_ran</code>, stored under
+  <code>StateSaveLocation</code>). Switching from multifactor to weighted -
+  or back - starts fresh decay bookkeeping, because each plugin keeps its own
+  file. This is a one-time perturbation of usage numbers, not corruption;
+  usage recovers on the normal decay schedule.</p>
+</div>
+</section>
+
+<!-- ================================================================ -->
+<section id="knobs">
+<h2>Configuration knobs</h2>
+
+<p>The plugin adds exactly two knobs, both inside the existing
+<code>PriorityParameters</code> string. There is no new slurm.conf option;
+the controller keeps <code>PriorityParameters</code> as an opaque string and
+this plugin parses its own keys out of it.</p>
+
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Knob</th><th>Where</th><th>Purpose</th></tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td><code>PriorityType=priority/weighted</code></td>
+      <td>slurm.conf</td>
+      <td>Selects the plugin. Everything below applies only when this is set.</td>
+    </tr>
+    <tr>
+      <td><code>billing_weights</code></td>
+      <td>PriorityParameters key</td>
+      <td>Feature-based billing weight rules.</td>
+    </tr>
+    <tr>
+      <td><code>node_weights</code></td>
+      <td>PriorityParameters key</td>
+      <td>Node-name-glob billing weight rules; overrides feature rules.</td>
+    </tr>
+    <tr>
+      <td><code>PriorityWeightAge</code>, <code>PriorityWeightFairshare</code>,
+      <code>PriorityWeightJobSize</code>, <code>PriorityWeightPartition</code>,
+      <code>PriorityWeightQOS</code>, <code>PriorityWeightTRES</code>,
+      <code>PriorityWeightAssoc</code>, <code>PriorityMaxAge</code>,
+      <code>PriorityDecayHalfLife</code>, <code>PriorityUsageResetPeriod</code>,
+      <code>PriorityFlags</code></td>
+      <td>slurm.conf</td>
+      <td>Unchanged multifactor knobs; the plugin reads them identically.</td>
+    </tr>
+  </tbody>
+</table>
+</div>
+
+<h3>Separator scheme (nothing needs escaping)</h3>
+
+<p>slurm.conf hands the plugin the whole value of
+<code>PriorityParameters</code> unchanged; the config parser breaks a value
+only at a double quote or at whitespace. The separators were chosen from
+characters that are safe inside that string:</p>
+
+<div class="table-wrap">
+<table>
+  <thead>
+    <tr><th>Separator</th><th>Separates</th><th>Example</th></tr>
+  </thead>
+  <tbody>
+    <tr><td><code>;</code></td><td>keys inside PriorityParameters</td>
+        <td><code>billing_weights=...;node_weights=...</code></td></tr>
+    <tr><td><code>|</code></td><td>rules within one key</td>
+        <td><code>gpu:CPU=0.5|gpu+fast:CPU=0.25</code></td></tr>
+    <tr><td><code>:</code></td><td>a rule's selector from its weights</td>
+        <td><code>gpu:CPU=0.5,GRES/gpu=10.0</code></td></tr>
+    <tr><td><code>+</code></td><td>features one rule requires</td>
+        <td><code>gpu+fast:...</code></td></tr>
+    <tr><td><code>,</code></td><td>TRES weight entries (as in
+        <code>TRESBillingWeights</code>)</td>
+        <td><code>CPU=0.5,GRES/gpu=10.0</code></td></tr>
+  </tbody>
+</table>
+</div>
+
+<p>Both keys are optional and may be given in any order. The value may be
+left unquoted as long as it contains no whitespace; double-quote it when it
+does. Whitespace around keys, selectors and weights is tolerated.</p>
+
+<h3>billing_weights</h3>
+
+<pre><code>billing_weights=&lt;features&gt;:&lt;TRES weights&gt;|&lt;features&gt;:&lt;TRES weights&gt;|...</code></pre>
+
+<ul>
+  <li><code>&lt;features&gt;</code> is a <code>+</code>-separated list. A node
+  matches the rule when its <em>configured</em> feature list (the
+  <code>Features=</code> value from slurm.conf / <code>scontrol update
+  NodeName=</code>) carries every listed feature. Matching is
+  case-insensitive.</li>
+  <li><code>&lt;TRES weights&gt;</code> uses the same syntax as
+  <code>TRESBillingWeights</code>: comma-separated
+  <code>TRES=value</code> entries such as <code>CPU=0.5</code> or
+  <code>GRES/gpu=10.0</code>.</li>
+  <li>When several rules match, the one with the most features wins; equal
+  feature counts keep configured order, so the first of them wins.</li>
+</ul>
+
+<h3>node_weights</h3>
+
+<pre><code>node_weights=&lt;node name pattern&gt;:&lt;TRES weights&gt;|&lt;node name pattern&gt;:&lt;TRES weights&gt;|...</code></pre>
+
+<ul>
+  <li>The pattern matches the node name case-insensitively and supports
+  <code>*</code> (any run of characters), <code>?</code> (any single
+  character) and bracketed sets or ranges such as <code>cn-[0-7]</code>
+  (including negated sets <code>[!...]</code>).</li>
+  <li>The first matching pattern wins; a name rule overrides every feature
+  rule for that node.</li>
+  <li>The weights syntax is the same as above.</li>
+</ul>
+
+<h3>Malformed input</h3>
+
+<p>A malformed rule is logged by slurmctld at startup and at reconfigure and
+then skipped; the remaining rules keep working. One bad rule cannot disable
+the plugin's billing. Unknown <code>PriorityParameters</code> keys are
+reported and skipped too, so a key meant for another plugin does not break
+this one.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="examples">
+<h2>Worked examples</h2>
+
+<h3>GPU nodes decay ten times faster</h3>
+
+<p>Bill GPU jobs at ten times their nominal cost, and charge the biggest
+node class per-CPU as well:</p>
+
+<pre><code>PriorityType=priority/weighted
+PriorityParameters="billing_weights=gpu+fast:CPU=0.25,GRES/gpu=10.0|gpu:CPU=0.5;node_weights=cn-[0-7]:CPU=2.0"</code></pre>
+
+<p>Reading it left to right: on a node with features <code>gpu</code> and
+<code>fast</code>, each CPU counts 0.25 and each GPU 10.0 toward the job's
+billable TRES; on a plain <code>gpu</code> node, each CPU counts 0.5; on
+nodes <code>cn-0</code> through <code>cn-7</code>, regardless of features,
+each CPU counts 2.0. Everything not matched keeps the partition's weights.</p>
+
+<p>A job holding 4 CPUs and 2 GPUs on a plain <code>gpu</code> node is billed
+4&times;0.5 + 2&times;10.0 = 22.0 "billable units" per second of wall clock,
+so its fairshare decays 22 units' worth per second. The unit test asserts
+exactly this arithmetic (4 CPU &times; 0.5 + 2 GPU &times; 10.0 = 22.0)
+through the public weighted sum. The same job on a <code>gpu,fast</code>
+node would bill 4&times;0.25 + 2&times;10.0 = 21.0 - the fast-node rule
+charges less per CPU.</p>
+
+<h3>Per-node overrides for a shared partition</h3>
+
+<pre><code>PriorityParameters="node_weights=gpu-01:CPU=9.0|gpu-large*:CPU=0.25,GRES/gpu=10.0"</code></pre>
+
+<p>Use name globs when node identity, not features, is what you want to
+bill - for example a single over-subscribed node, or a naming scheme that
+encodes node classes. Here <code>gpu-01</code> is billed at CPU=9.0 whatever
+its features are, and any node whose name starts with <code>gpu-large</code>
+(case-insensitive) is billed like a GPU node.</p>
+
+<h3>Running the resolution offline</h3>
+
+<p>The unit test doubles as a resolution oracle. It prints what a sample
+configuration resolves to:</p>
+
+<pre><code>Sample priority/weighted billing resolution:
+  (PriorityParameters: billing_weights=gpu:CPU=0.5,GRES/gpu=10.0|gpu+large:CPU=0.25;node_weights=gpu-01:CPU=9.0)
+  gpu-01         cpu=9      mem=0      gpu=0
+  gpu-large-01   cpu=0.25   mem=0      gpu=0
+  plain          no node weights, billed from the partition</code></pre>
+
+<p>Build the tree and run
+<code>./testsuite/slurm_unit/common/billing-weights-test</code> to see this
+output on your build; the test's node set (features and names) is fixed in
+the test source.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="edges">
+<h2>Behavioral edge cases</h2>
+
+<h3>One weight array per job</h3>
+<p>Billable TRES is a single number per job, so node-level weights apply
+only when every allocated node resolves to identical weights. An allocation
+that mixes a matched node with an unmatched one - or two nodes matching
+different rules - takes the partition fallback for the whole job. Weights are
+never mixed within one job.</p>
+
+<h3>Heterogeneous jobs</h3>
+<p>A het job never uses node-level weights, even if all of its sub-jobs sit
+on identically-classed nodes. It goes straight to the controller's
+calculation.</p>
+
+<h3>Configured vs active features</h3>
+<p>Feature rules match the node's configured feature list, not the features
+slurmd currently reports as active. A node whose active features are down
+(because a drain or a failure removed some) still matches its configured
+features. This is deliberate: reading active features would require the node
+lock, which the priority computation must not take while holding the job
+lock.</p>
+
+<h3>Caching</h3>
+<p>Like the controller's own calculation, the weighted billable TRES is
+cached on the job record while the job runs and is only recomputed while the
+job is new or was resized. Changing the rules therefore does not re-weigh
+running jobs; it affects jobs that start or resize afterwards. (A reconfig
+does reload the rules.)</p>
+
+<h3>No rules, empty rules, bad rules</h3>
+<ul>
+  <li>No <code>billing_weights</code>/<code>node_weights</code> keys at all:
+  the plugin behaves like multifactor for billing - every job is billed by
+  the controller's calculation.</li>
+  <li>Rules that fail to parse (missing colon, empty selector, unknown TRES
+  name, empty feature list) are logged and skipped individually.</li>
+  <li>Before the cluster TRES list is loaded, rule building is deferred and
+  retried on the next resolution once the TRES exist; rules are not dropped
+  as invalid in that window.</li>
+  <li>The rules are also rebuilt when the cluster TRES count changes (for
+  example after a runtime TRES addition), so a new TRES type becomes
+  usable in rules without a reconfig.</li>
+</ul>
+
+<h3>Priority flags still apply</h3>
+<p>The weighted sum goes through the public <code>assoc_mgr_tres_weighted()</code>
+with the configured <code>PriorityFlags</code>, so
+<code>MAX_TRES</code>-style flags behave the same here as everywhere else
+billable TRES is computed.</p>
+
+<h3>What the weights do and do not touch</h3>
+<p>Billable TRES is what the usage-based factors decay against: billing a
+GPU job at ten times its CPU count also decays ten times as much of its
+association's fairshare per wall-clock second. The weights drive that
+computation only. The controller's allocation-time accounting of the job is
+unaffected: the <code>billing=</code> value of <code>AllocTres</code> that
+sacct's <code>Billing</code> field reports keeps coming from the
+controller's billing policy, not from these rules.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="trouble">
+<h2>Troubleshooting and FAQ</h2>
+
+<h3>slurmctld will not start after setting PriorityType</h3>
+<p>Check that <code>priority_weighted.so</code> exists in the plugin
+directory (<code>PluginDir</code>, default
+<code>/usr/local/lib/slurm</code> or your <code>$(pkglibdir)</code>). The
+plugin file name is derived from <code>PriorityType</code> by replacing
+<code>/</code> with <code>_</code>: <code>priority/weighted</code> becomes
+<code>priority_weighted.so</code>.</p>
+
+<h3>Fairshare errors at startup</h3>
+<p>If <code>PriorityWeightFairshare</code> is set and slurmctld cannot reach
+association data, the plugin logs a fatal error saying the
+priority/weighted plugin requires that information. Fix the slurmdbd
+connection or drop the fairshare weight, as with multifactor.</p>
+
+<h3>A rule seems ignored</h3>
+<ul>
+  <li>Was it skipped as malformed? slurmctld logs the skipped rule with the
+  reason at startup and reconfigure.</li>
+  <li>Does a name rule shadow it? <code>node_weights</code> wins over
+  <code>billing_weights</code> for any node it matches.</li>
+  <li>Do two rules tie on feature count? The first configured wins.</li>
+  <li>Is the job heterogeneous or mixed? Then no node-level weight applies
+  to it at all.</li>
+  <li>Did you change the rules while jobs were running? Cached billable TRES
+  means only new or resized jobs pick the change up.</li>
+</ul>
+
+<h3>Does this change what I bill users in accounting?</h3>
+<p>No. These weights change how the priority plugin measures a running
+job's usage for its factors. sacct's <code>Billing</code> field, and
+anything derived from it, still reflects the controller's allocation-time
+billing policy. See <a href="#not">What this does not do</a>.</p>
+
+<h3>Can I use this with priority/multifactor's config unchanged?</h3>
+<p>Yes for the factor knobs; the plugin reads the same
+<code>PriorityWeight*</code> options. The only new surface is
+<code>PriorityParameters</code>, which multifactor ignores. Note the state
+file differs, so decay bookkeeping restarts once when you switch (see
+<a href="#install">Install and deploy</a>).</p>
+
+<h3>How do I see what a job is actually billed at?</h3>
+<p>Run slurmctld with <code>DebugFlags=PRIO</code>. The decay path logs, per
+job, lines like
+<code>BillingWeight: ... is billed with the weights of its nodes = ...</code>
+when the plugin's weights applied, and the controller logs its own
+<code>BillingWeight:</code> lines when the fallback ran. The resolver also
+logs how many rules loaded at startup and reconfigure.</p>
+</section>
+
+<!-- ================================================================ -->
+<section id="not">
+<h2>What this does not do</h2>
+
+<ul>
+  <li><strong>It is not an accounting or chargeback mechanism.</strong> The
+  weights change only the priority plugin's usage math. sacct, slurmdbd
+  accounting records, and any billing pipeline reading
+  <code>AllocTres</code>'s <code>billing=</code> value see the
+  controller's allocation-time policy, untouched.</li>
+  <li><strong>It does not add a slurm.conf option.</strong> There is no
+  <code>BillingWeights=</code>-style global key from this plugin; the rules
+  live in <code>PriorityParameters</code>.</li>
+  <li><strong>It does not mix weights within a job.</strong> One weight
+  array per job or nothing: a mixed or unmatched allocation falls back as a
+  whole.</li>
+  <li><strong>It does not apply node weights to heterogeneous jobs.</strong>
+  Het jobs always take the controller's calculation.</li>
+  <li><strong>It does not match active features.</strong> Rules see the
+  configured feature list only, by lock-order design.</li>
+  <li><strong>It does not re-weigh running jobs when rules change.</strong>
+  Billable TRES is cached while a job runs; new rules take effect for jobs
+  that start or resize afterwards.</li>
+  <li><strong>It does not change scheduling decisions other than priority
+  numbers.</strong> Node selection, backfill and preemption see the same job
+  records; only the priority values computed from usage change.</li>
+  <li><strong>It does not replace the partition weights.</strong>
+  <code>TRESBillingWeights</code> remains the fallback for every job the
+  rules do not cover.</li>
+</ul>
+</section>
+
+<!-- ================================================================ -->
+<section id="verify">
+<h2>Verifying a deployment</h2>
+
+<ol>
+  <li><strong>The rules loaded.</strong> With <code>DebugFlags=PRIO</code>,
+  slurmctld logs how many <code>node_weights</code> and
+  <code>billing_weights</code> rules loaded at startup and at each
+  reconfigure, and logs each skipped rule with its reason.</li>
+  <li><strong>A matched job decays differently.</strong> Submit an identical
+  job to a matched node and an unmatched node, then watch the fairshare
+  decay of their associations under <code>sprio</code> /
+  <code>sacctmgr show assoc</code>. The matched job's usage should move by
+  the ratio of its two billable-TRES numbers.</li>
+  <li><strong>The fallback still works.</strong> A job whose nodes do not all
+  resolve to one weight set should show the partition's billing behavior,
+  visible in the controller's <code>BillingWeight:</code> debug lines.</li>
+  <li><strong>The unit test passes on your build.</strong>
+  <code>billing-weights-test</code> runs as part of
+  <code>make -C testsuite/slurm_unit/common check</code> and needs no
+  running daemon; it exercises the resolver against a fake TRES registry and
+  node table, including precedence, globs, malformed-rule skipping, TRES
+  rebuild, and the weighted-sum arithmetic.</li>
+</ol>
+
+<div class="note">
+  <p class="note-title">
+    <svg class="icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 8.5 6 12l7.5-8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    Source of every fact on this page
+  </p>
+  <p>Branch <code>feature/priority-billing-weighted-plugin</code>:
+  <code>src/plugins/priority/weighted/</code> (plugin and resolver),
+  <code>testsuite/slurm_unit/common/billing-weights-test.c</code> (tests),
+  and the <code>PriorityParameters</code> / <code>PriorityType</code> hunks
+  of <code>doc/man/man5/slurm.conf.5</code>. Config syntax quoted here is
+  verbatim from those sources.</p>
+</div>
+</section>
+
+<footer class="page-foot">
+  <p>Operator guide for the priority/weighted route of the billing-weights
+  feature set. Written against the branch head; re-check the resolver source
+  if you upgrade the branch. Not part of an official Slurm release.</p>
+</footer>
+
+</main>
+</div>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  var root = document.documentElement;
+  var btn = document.getElementById("theme-toggle");
+  var stored = null;
+  try { stored = localStorage.getItem("pw-docs-theme"); } catch (e) {}
+  if (stored === "light" || stored === "dark") root.setAttribute("data-theme", stored);
+
+  btn.addEventListener("click", function () {
+    var current = root.getAttribute("data-theme");
+    if (!current) {
+      current = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    var next = current === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("pw-docs-theme", next); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
