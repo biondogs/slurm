@@ -1,0 +1,1049 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>External TRES cost allocation (tres_billing_alloc) - operator guide</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --surface-2: #efede8;
+    --ink: #21262e;
+    --ink-soft: #4b5563;
+    --ink-faint: #6b7280;
+    --line: #d9d5cd;
+    --line-soft: #e6e2da;
+    --accent: #0f5c66;
+    --accent-ink: #0b4952;
+    --accent-wash: #e3efee;
+    --warn: #7a4b00;
+    --warn-wash: #f6ecd9;
+    --code-bg: #f1efe9;
+    --code-ink: #2a2f36;
+    --pre-bg: #22272e;
+    --pre-ink: #dbe2ea;
+    --pre-comment: #8b98a5;
+    --pre-str: #a8cfa3;
+    --fig-bg: #fbfaf7;
+    --fig-box: #ffffff;
+    --fig-line: #b9b3a7;
+    --shadow: 0 1px 2px rgba(30, 30, 25, 0.06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #14181d;
+      --surface: #1b2027;
+      --surface-2: #222831;
+      --ink: #d8dee6;
+      --ink-soft: #a8b2bf;
+      --ink-faint: #7d8794;
+      --line: #333b46;
+      --line-soft: #2a313b;
+      --accent: #6cc3ba;
+      --accent-ink: #8fd6cd;
+      --accent-wash: #1c2e2d;
+      --warn: #d9a54e;
+      --warn-wash: #2d2617;
+      --code-bg: #232931;
+      --code-ink: #cdd6df;
+      --pre-bg: #10141a;
+      --pre-ink: #cfd8e2;
+      --pre-comment: #66788a;
+      --pre-str: #93c48d;
+      --fig-bg: #171c22;
+      --fig-box: #20262e;
+      --fig-line: #4a545f;
+      --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #14181d;
+    --surface: #1b2027;
+    --surface-2: #222831;
+    --ink: #d8dee6;
+    --ink-soft: #a8b2bf;
+    --ink-faint: #7d8794;
+    --line: #333b46;
+    --line-soft: #2a313b;
+    --accent: #6cc3ba;
+    --accent-ink: #8fd6cd;
+    --accent-wash: #1c2e2d;
+    --warn: #d9a54e;
+    --warn-wash: #2d2617;
+    --code-bg: #232931;
+    --code-ink: #cdd6df;
+    --pre-bg: #10141a;
+    --pre-ink: #cfd8e2;
+    --pre-comment: #66788a;
+    --pre-str: #93c48d;
+    --fig-bg: #171c22;
+    --fig-box: #20262e;
+    --fig-line: #4a545f;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+  :root[data-theme="light"] {
+    --bg: #f7f6f3;
+    --surface: #ffffff;
+    --surface-2: #efede8;
+    --ink: #21262e;
+    --ink-soft: #4b5563;
+    --ink-faint: #6b7280;
+    --line: #d9d5cd;
+    --line-soft: #e6e2da;
+    --accent: #0f5c66;
+    --accent-ink: #0b4952;
+    --accent-wash: #e3efee;
+    --warn: #7a4b00;
+    --warn-wash: #f6ecd9;
+    --code-bg: #f1efe9;
+    --code-ink: #2a2f36;
+    --pre-bg: #22272e;
+    --pre-ink: #dbe2ea;
+    --pre-comment: #8b98a5;
+    --pre-str: #a8cfa3;
+    --fig-bg: #fbfaf7;
+    --fig-box: #ffffff;
+    --fig-line: #b9b3a7;
+    --shadow: 0 1px 2px rgba(30, 30, 25, 0.06);
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
+    * { transition: none !important; }
+  }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--ink);
+    font-family: -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", "Helvetica Neue", sans-serif;
+    font-size: 16px;
+    line-height: 1.6;
+    font-variant-numeric: tabular-nums;
+  }
+  ::selection { background: var(--accent-wash); color: var(--accent-ink); }
+
+  .wrap {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 24px 20px 96px;
+  }
+
+  header.page {
+    padding: 8px 0 20px;
+    border-bottom: 1px solid var(--line);
+    margin-bottom: 28px;
+  }
+  .kicker {
+    font-size: 13px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: var(--ink-faint);
+    margin: 0 0 6px;
+  }
+  h1 {
+    font-size: 30px;
+    line-height: 1.2;
+    margin: 0 0 10px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+  }
+  .lede {
+    font-size: 17px;
+    color: var(--ink-soft);
+    margin: 0;
+    max-width: 68ch;
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px 20px;
+    margin-top: 16px;
+    font-size: 13.5px;
+    color: var(--ink-faint);
+  }
+  .meta-row code { font-size: 12.5px; }
+
+  .theme-btn {
+    position: fixed;
+    top: 14px;
+    right: 14px;
+    z-index: 10;
+    width: 40px;
+    height: 40px;
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    color: var(--ink-soft);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: var(--shadow);
+  }
+  .theme-btn:hover { color: var(--accent-ink); border-color: var(--accent); }
+  .theme-btn:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
+  .theme-btn svg { width: 18px; height: 18px; }
+  .theme-btn .icon-sun { display: none; }
+  :root[data-theme="dark"] .theme-btn .icon-sun { display: block; }
+  :root[data-theme="dark"] .theme-btn .icon-moon { display: none; }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) .theme-btn .icon-sun { display: block; }
+    :root:not([data-theme="light"]) .theme-btn .icon-moon { display: none; }
+  }
+
+  .layout { display: block; }
+  nav.toc {
+    background: var(--surface);
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 28px;
+    box-shadow: var(--shadow);
+  }
+  nav.toc .toc-title {
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--ink-faint);
+    margin: 0 0 8px;
+    font-weight: 600;
+  }
+  nav.toc ol {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px 8px;
+  }
+  nav.toc a {
+    display: inline-block;
+    padding: 4px 10px;
+    font-size: 13.5px;
+    color: var(--ink-soft);
+    text-decoration: none;
+    border-radius: 7px;
+    border: 1px solid transparent;
+  }
+  nav.toc a:hover {
+    color: var(--accent-ink);
+    background: var(--accent-wash);
+  }
+  nav.toc a:focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 1px;
+  }
+
+  @media (min-width: 1080px) {
+    .wrap { max-width: 1160px; }
+    .layout {
+      display: grid;
+      grid-template-columns: 216px minmax(0, 1fr);
+      gap: 40px;
+      align-items: start;
+    }
+    nav.toc {
+      position: sticky;
+      top: 20px;
+      margin-bottom: 0;
+      background: transparent;
+      border: none;
+      box-shadow: none;
+      padding: 4px 0;
+    }
+    nav.toc ol { display: block; }
+    nav.toc li { margin: 0; }
+    nav.toc a {
+      display: block;
+      padding: 5px 10px;
+      border-left: 2px solid var(--line-soft);
+      border-radius: 0;
+      font-size: 13.5px;
+    }
+    nav.toc a:hover {
+      border-left-color: var(--accent);
+      background: transparent;
+    }
+  }
+
+  main { min-width: 0; }
+  article { max-width: 74ch; }
+
+  h2 {
+    font-size: 23px;
+    line-height: 1.25;
+    margin: 52px 0 14px;
+    font-weight: 650;
+    letter-spacing: -0.01em;
+    scroll-margin-top: 16px;
+  }
+  h3 {
+    font-size: 17.5px;
+    margin: 30px 0 10px;
+    font-weight: 650;
+    scroll-margin-top: 16px;
+  }
+  h4 { font-size: 15.5px; margin: 22px 0 8px; font-weight: 650; }
+  p { margin: 0 0 14px; }
+  section > p { max-width: 70ch; }
+
+  a { color: var(--accent-ink); text-underline-offset: 2px; }
+  a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 2px; }
+
+  code {
+    font-family: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "DejaVu Sans Mono", monospace;
+    font-size: 0.875em;
+    background: var(--code-bg);
+    color: var(--code-ink);
+    padding: 1.5px 5px;
+    border-radius: 5px;
+    overflow-wrap: break-word;
+  }
+  pre {
+    background: var(--pre-bg);
+    color: var(--pre-ink);
+    border-radius: 10px;
+    padding: 14px 16px;
+    overflow-x: auto;
+    font-size: 13.5px;
+    line-height: 1.55;
+    margin: 0 0 18px;
+    box-shadow: var(--shadow);
+  }
+  pre code {
+    background: none;
+    color: inherit;
+    padding: 0;
+    font-size: inherit;
+    border-radius: 0;
+  }
+  pre .c { color: var(--pre-comment); }
+
+  table {
+    border-collapse: collapse;
+    width: 100%;
+    font-size: 14px;
+    margin: 0 0 20px;
+    background: var(--surface);
+    border: 1px solid var(--line-soft);
+  }
+  th, td {
+    text-align: left;
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--line-soft);
+    vertical-align: top;
+  }
+  th {
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--ink-faint);
+    background: var(--surface-2);
+    font-weight: 600;
+  }
+  tr:last-child td { border-bottom: none; }
+  .num { font-variant-numeric: tabular-nums; text-align: right; }
+
+  ul, ol { margin: 0 0 16px; padding-left: 24px; }
+  li { margin-bottom: 6px; }
+  li::marker { color: var(--ink-faint); }
+
+  .callout {
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    background: var(--surface);
+    padding: 14px 16px;
+    margin: 0 0 20px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+    box-shadow: var(--shadow);
+  }
+  .callout.warn { background: var(--warn-wash); }
+  .callout .c-icon {
+    flex: 0 0 auto;
+    width: 18px;
+    height: 18px;
+    margin-top: 3px;
+    color: var(--ink-faint);
+  }
+  .callout.warn .c-icon { color: var(--warn); }
+  .callout p { margin: 0; font-size: 14.5px; }
+  .callout p + p { margin-top: 8px; }
+
+  figure {
+    margin: 0 0 24px;
+    border: 1px solid var(--line-soft);
+    border-radius: 12px;
+    background: var(--fig-bg);
+    padding: 16px 12px 10px;
+    overflow-x: auto;
+    box-shadow: var(--shadow);
+  }
+  figure svg {
+    display: block;
+    margin: 0 auto;
+    min-width: 560px;
+    width: 100%;
+    height: auto;
+    max-width: 720px;
+  }
+  figcaption {
+    font-size: 13px;
+    color: var(--ink-faint);
+    padding: 8px 8px 4px;
+    max-width: 70ch;
+  }
+  svg text {
+    font-family: -apple-system, "Segoe UI", Ubuntu, Cantarell, "Noto Sans", sans-serif;
+    fill: var(--ink);
+  }
+  svg .fig-label { font-size: 13px; font-weight: 600; }
+  svg .fig-sub { font-size: 11.5px; fill: var(--ink-soft); }
+  svg .fig-tiny { font-size: 11px; fill: var(--ink-faint); }
+  svg .fig-accent { fill: var(--accent-ink); }
+  svg .fig-box-rect {
+    fill: var(--fig-box);
+    stroke: var(--fig-line);
+    stroke-width: 1;
+  }
+  svg .fig-zone {
+    fill: none;
+    stroke: var(--fig-line);
+    stroke-width: 1.2;
+    stroke-dasharray: 5 4;
+  }
+  svg .fig-arrow {
+    stroke: var(--ink-faint);
+    stroke-width: 1.4;
+    fill: none;
+    marker-end: url(#arrowhead);
+  }
+  svg .fig-arrow-accent {
+    stroke: var(--accent);
+    stroke-width: 1.4;
+    fill: none;
+    marker-end: url(#arrowhead-accent);
+  }
+
+  footer.page {
+    margin-top: 64px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+    color: var(--ink-faint);
+    max-width: 74ch;
+  }
+
+  @media (max-width: 600px) {
+    h1 { font-size: 24px; }
+    h2 { font-size: 20px; }
+    .wrap { padding: 16px 14px 72px; }
+    pre { font-size: 12.5px; }
+    table { font-size: 13px; display: block; overflow-x: auto; }
+    th, td { padding: 7px 9px; }
+  }
+</style>
+</head>
+<body>
+<button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle dark or light theme" title="Toggle theme">
+  <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
+  <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32 1.41 1.41M2 12h2m16 0h2M4.93 19.07l1.41-1.41m11.32-11.32 1.41-1.41"/></svg>
+</button>
+
+<div class="wrap">
+<header class="page">
+  <p class="kicker">SLURM billing weights &middot; branch feature/tres-billing-external-alloc</p>
+  <h1>External TRES cost allocation by node features</h1>
+  <p class="lede">An operator guide to <code>tools/tres_billing_alloc/</code>: a stdlib-only
+  python3 tool that computes weighted per-job TRES costs outside slurmctld from slurmdbd
+  data, so stock SLURM needs zero patches.</p>
+  <div class="meta-row">
+    <span>Tool: <code>tools/tres_billing_alloc/tres_alloc.py</code></span>
+    <span>Python 3 standard library only</span>
+    <span>Sibling option: <code>TRESBillingWeightsByFeature</code> (commit 5e9803415d)</span>
+  </div>
+</header>
+
+<div class="layout">
+<nav class="toc" aria-label="Table of contents">
+  <p class="toc-title">Contents</p>
+  <ol>
+    <li><a href="#problem">The problem</a></li>
+    <li><a href="#how">How it works</a></li>
+    <li><a href="#install">Install and deploy</a></li>
+    <li><a href="#weights">Weights configuration</a></li>
+    <li><a href="#cli">Running the tool</a></li>
+    <li><a href="#inputs">Input data formats</a></li>
+    <li><a href="#edges">Behavioral edge cases</a></li>
+    <li><a href="#faq">Troubleshooting and FAQ</a></li>
+    <li><a href="#notdoes">What this does NOT do</a></li>
+    <li><a href="#tests">Testing</a></li>
+  </ol>
+</nav>
+
+<main>
+<article>
+
+<section id="problem">
+<h2>The problem</h2>
+<p>A cluster with heterogeneous nodes - plain CPU nodes, GPU nodes, big-memory GPU
+nodes - usually wants to charge each node type a different price per unit of
+resource. Stock SLURM's native billing weights (<code>TRESBillingWeights</code>) are
+partition-scoped: they price a partition uniformly and cannot say "nodes with the
+<code>gpu</code> feature cost differently from cpu-only nodes". Per-node
+<code>TRESWeights</code> existed on <code>NodeName</code> lines but was not used for
+billing in this SLURM version.</p>
+<p>This branch ships two complementary routes with the same rule syntax:</p>
+<ul>
+  <li>An in-tree slurm.conf option, <code>TRESBillingWeightsByFeature</code>
+  (commit 5e9803415d, <code>src/common/node_conf.c</code>), which applies the weights
+  inside slurmctld. That commit is already on master.</li>
+  <li><strong>This page:</strong> the external route, <code>tools/tres_billing_alloc/</code>
+  (commit 91b69d60d8). A reporting-side tool that reads already-recorded accounting
+  data. No daemon changes, no reconfig, no new slurm.conf options.</li>
+</ul>
+<p>Choose the external route when you cannot patch or reconfigure the running
+controller, when you want chargeback reports and trend analysis rather than live
+enforcement, or when you want per-node billing for heterogeneous jobs (the
+in-tree option falls back to partition weights for those; see
+<a href="#notdoes">What this does NOT do</a>).</p>
+</section>
+
+<section id="how">
+<h2>How it works</h2>
+<p>The tool never talks to a running cluster. You export two flat files from your
+existing accounting stack, describe your pricing in a weights file, and run
+<code>tres_alloc.py</code> against them. Everything downstream of slurmctld is
+stock; the tool itself is pure python3 standard library, with no build step and
+no third-party dependencies.</p>
+
+<figure>
+<svg viewBox="0 0 700 560" role="img" aria-label="Data flow from slurmdbd and sacct through TSV exports and a weights file into tres_alloc.py, producing weighted cost tables">
+  <defs>
+    <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--ink-faint)"/>
+    </marker>
+    <marker id="arrowhead-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="var(--accent)"/>
+    </marker>
+  </defs>
+
+  <rect class="fig-zone" x="10" y="10" width="680" height="250" rx="12"/>
+  <text class="fig-tiny" x="26" y="32">STOCK SLURM - unchanged: slurmctld, slurmdbd, sacct, scontrol</text>
+
+  <rect class="fig-box-rect" x="34" y="52" width="290" height="86" rx="8"/>
+  <text class="fig-label" x="50" y="78">slurmdbd database</text>
+  <text class="fig-sub" x="50" y="98">job_table: id_job, account, nodelist,</text>
+  <text class="fig-sub" x="50" y="114">tres_alloc, time_start, time_end, partition</text>
+  <text class="fig-sub" x="50" y="130">step_table: tres_usage_in_tot (per step)</text>
+
+  <rect class="fig-box-rect" x="376" y="52" width="290" height="86" rx="8"/>
+  <text class="fig-label" x="392" y="78">sacct / scontrol</text>
+  <text class="fig-sub" x="392" y="98">sacct --format=TRESUsageInTot (usage)</text>
+  <text class="fig-sub" x="392" y="114">scontrol -o show nodes (node features:</text>
+  <text class="fig-sub" x="392" y="130">slurmdbd keeps no node table in this version)</text>
+
+  <rect class="fig-box-rect" x="34" y="176" width="632" height="62" rx="8"/>
+  <text class="fig-label" x="50" y="200">export.sql - documented export recipes</text>
+  <text class="fig-sub" x="50" y="220">SELECTs against the real slurmdbd schema; cron it hourly or daily</text>
+
+  <line class="fig-arrow" x1="179" y1="138" x2="179" y2="176"/>
+  <line class="fig-arrow" x1="521" y1="138" x2="521" y2="176"/>
+
+  <rect class="fig-box-rect" x="34" y="288" width="300" height="64" rx="8"/>
+  <text class="fig-label" x="50" y="312">job_table.tsv</text>
+  <text class="fig-sub" x="50" y="332">one row per job, header checked exactly</text>
+
+  <rect class="fig-box-rect" x="366" y="288" width="300" height="64" rx="8"/>
+  <text class="fig-label" x="382" y="312">node_table.tsv</text>
+  <text class="fig-sub" x="382" y="332">node_name &lt;TAB&gt; features, current features</text>
+
+  <rect class="fig-box-rect" x="366" y="386" width="300" height="64" rx="8"/>
+  <text class="fig-label" x="382" y="410">weights.conf</text>
+  <text class="fig-sub" x="382" y="430">features:weights rules, node: overrides, default:</text>
+
+  <line class="fig-arrow" x1="184" y1="238" x2="184" y2="288"/>
+  <line class="fig-arrow" x1="516" y1="238" x2="516" y2="288"/>
+
+  <rect class="fig-box-rect" x="120" y="470" width="330" height="72" rx="8" stroke="var(--accent)" stroke-width="1.4"/>
+  <text class="fig-label fig-accent" x="138" y="496">tres_alloc.py</text>
+  <text class="fig-sub" x="138" y="516">--tsv DIR | --sqlite FILE --weights FILE</text>
+  <text class="fig-sub" x="138" y="532">--start/--end (epoch), --account, --json</text>
+
+  <line class="fig-arrow-accent" x1="184" y1="352" x2="250" y2="470"/>
+  <line class="fig-arrow-accent" x1="460" y1="352" x2="380" y2="470"/>
+  <line class="fig-arrow-accent" x1="430" y1="450" x2="400" y2="470"/>
+
+  <rect class="fig-zone" x="486" y="462" width="204" height="88" rx="10"/>
+  <text class="fig-tiny" x="500" y="482">OUTPUT (stdout)</text>
+  <text class="fig-sub" x="500" y="502">Per-job results table</text>
+  <text class="fig-sub" x="500" y="518">Per-node detail table</text>
+  <text class="fig-sub" x="500" y="534">Per-account totals + TOTAL</text>
+  <line class="fig-arrow" x1="450" y1="506" x2="486" y2="506"/>
+</svg>
+<figcaption>Data flow. Everything in the dashed upper zone is stock SLURM and is
+not modified; the two TSVs and the weights file are the only inputs; the weighted
+cost tables are the only output. The tool never contacts slurmctld or slurmdbd
+directly.</figcaption>
+</figure>
+
+<h3>Weight resolution: one node, one rule</h3>
+<p>For each node a job ran on, the tool picks exactly one weights entry. The
+precedence is fixed and mirrors the in-tree sibling option:</p>
+
+<figure>
+<svg viewBox="0 0 640 400" role="img" aria-label="Weights precedence ladder: node glob override first, then feature rules by most features, then default line, then UNWEIGHTED">
+  <text class="fig-label" x="20" y="30">Precedence (top wins)</text>
+
+  <rect class="fig-box-rect" x="20" y="48" width="430" height="56" rx="8"/>
+  <text class="fig-label" x="36" y="70">1. node:&lt;glob&gt;:&lt;weights&gt;</text>
+  <text class="fig-sub" x="36" y="90">fnmatch on the node name, checked first, first configured match wins</text>
+
+  <line class="fig-arrow" x1="235" y1="104" x2="235" y2="128"/>
+  <text class="fig-tiny" x="248" y="121">no node: match</text>
+
+  <rect class="fig-box-rect" x="20" y="128" width="430" height="72" rx="8"/>
+  <text class="fig-label" x="36" y="150">2. &lt;features&gt;:&lt;weights&gt; entries</text>
+  <text class="fig-sub" x="36" y="170">node matches when its features contain ALL of the entry's features;</text>
+  <text class="fig-sub" x="36" y="186">entry with the MOST features wins, ties break by configured order</text>
+
+  <line class="fig-arrow" x1="235" y1="200" x2="235" y2="224"/>
+  <text class="fig-tiny" x="248" y="217">no feature rule matches</text>
+
+  <rect class="fig-box-rect" x="20" y="224" width="430" height="56" rx="8"/>
+  <text class="fig-label" x="36" y="246">3. default:&lt;weights&gt;</text>
+  <text class="fig-sub" x="36" y="266">fallback line; at most one per file, duplicates are warned and ignored</text>
+
+  <line class="fig-arrow" x1="235" y1="280" x2="235" y2="304"/>
+  <text class="fig-tiny" x="248" y="297">no default line</text>
+
+  <rect class="fig-box-rect" x="20" y="304" width="430" height="56" rx="8"/>
+  <text class="fig-label" x="36" y="326">4. UNWEIGHTED</text>
+  <text class="fig-sub" x="36" y="346">node contributes cost 0 and is labeled UNWEIGHTED in the report</text>
+
+  <rect class="fig-zone" x="478" y="112" width="150" height="104" rx="8"/>
+  <text class="fig-tiny" x="490" y="132">NOTE</text>
+  <text class="fig-sub" x="490" y="150">a node with NO</text>
+  <text class="fig-sub" x="490" y="166">features matches no</text>
+  <text class="fig-sub" x="490" y="182">feature rule and</text>
+  <text class="fig-sub" x="490" y="198">falls to default</text>
+</svg>
+<figcaption>Rule precedence. This ladder is what <code>resolve_weights()</code> in
+<code>tres_alloc.py</code> implements; the feature-rule semantics (level 2 and its
+matching rules) mirror <code>node_get_billing_weights()</code> from commit
+5e9803415d.</figcaption>
+</figure>
+
+<h3>How a job's cost is computed</h3>
+<p>Per job, the TRES usage string (for example <code>cpu=8,gpu=2</code>) is split
+<strong>evenly across the job's allocated nodes</strong>; each node's share is
+priced with that node's matched weights; the job cost is the sum over its nodes.
+Per-node usage shares are not recorded in slurmdbd, so the even split is a
+deliberate, documented simplification. Multi-node jobs are billed by walking the
+nodelist (hostlist ranges such as <code>gpu[01-02]</code> are expanded), so a
+heterogeneous gpu + gpu,large job is priced per node instead of falling back to a
+single partition weight set.</p>
+<p>TRES type names are normalized before matching: usage strings say
+<code>gpu=2</code> while weights configs conventionally say
+<code>GRES/gpu=10.0</code>; both are lowercased with any <code>gres/</code> or
+<code>gres:</code> prefix stripped, so they meet as <code>gpu</code>. A TRES type
+that the matched rule does not price contributes nothing to the cost (weights
+default to 0, the same convention as <code>TRESBillingWeights</code>).</p>
+</section>
+
+<section id="install">
+<h2>Install and deploy</h2>
+<p>There is nothing to compile. Copy the directory (or check out the branch) and
+make sure <code>python3</code> is available where the reports will run.</p>
+
+<h3>Prerequisites on stock SLURM</h3>
+<p>No new slurm.conf options are required. What the export needs from your
+existing configuration:</p>
+<ul>
+  <li><code>AccountingStorageType=accounting_storage/slurmdbd</code> with slurmdbd
+  running, so job rows land in <code>job_table</code>. Per <code>export.sql</code>:
+  accounting must be enabled (for example <code>JobCompType=jobcomp/slurmdbd</code>
+  or acct-gather/storage) so <code>job_table</code> rows exist.</li>
+  <li><code>TrackNodeFeatures=yes</code> <em>only if</em> you source node features
+  from the slurmdbd <code>event_table</code> - the only node-feature trace slurmdbd
+  keeps in this version. If you export features from the controller with
+  <code>scontrol -o show nodes</code> (the documented default),
+  <code>TrackNodeFeatures</code> is not needed for the job query.</li>
+</ul>
+
+<h3>Files</h3>
+<table>
+  <thead><tr><th>File</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>tres_alloc.py</code></td><td>the CLI: input modes, weights config, filters, report and <code>--json</code> output</td></tr>
+    <tr><td><code>weights.conf.example</code></td><td>example weights file with the rule syntax documented in comments</td></tr>
+    <tr><td><code>export.sql</code></td><td>the SELECTs and shell recipes producing the TSVs, with real schema names and simplification notes</td></tr>
+    <tr><td><code>README.md</code></td><td>operating model, rule semantics, caveats</td></tr>
+    <tr><td><code>tests/run_tests.py</code></td><td>self-contained test (see <a href="#tests">Testing</a>)</td></tr>
+  </tbody>
+</table>
+
+<h3>Deploy: cron the export, then run</h3>
+<p>The README's operating model is three steps: enable accounting and node
+features in slurm.conf (stock options), cron the export hourly or daily, then run
+the tool. A minimal daily setup:</p>
+<pre><code><span class="c"># 1. export jobs (pick ONE usage source; see Input data formats)</span>
+sacct -X -P -j &lt;all&gt; --format=JobIDRaw,AccountStart,NodeList,\
+TRESUsageInTot,Start,End,Partition &gt; sacct.tsv
+<span class="c"># ...then convert to job_table.tsv with the enforced header</span>
+
+<span class="c"># 2. export node features from the controller</span>
+scontrol -o show nodes &gt; nodes.raw   <span class="c"># reduce to: node_name TAB features</span>
+
+<span class="c"># 3. price the window</span>
+python3 tools/tres_billing_alloc/tres_alloc.py \
+    --tsv /var/lib/tres-alloc \
+    --weights /etc/slurm/tres-weights.conf \
+    --start 1796000000 --end 1796600000 --account research</code></pre>
+<p>The tool is read-only and side-effect free beyond its stdout; run it from
+cron, a report pipeline, or by hand. Point it at either a directory of TSVs
+(<code>--tsv</code>) or a sqlite file containing the same two tables
+(<code>--sqlite</code>).</p>
+</section>
+<section id="weights">
+<h2>Weights configuration</h2>
+<p>The <code>--weights</code> file (one per run) holds pricing rules. The feature
+rule syntax is a deliberate mirror of the in-tree
+<code>TRESBillingWeightsByFeature</code> slurm.conf option, so the same strings
+work in both places.</p>
+
+<h3>Line kinds</h3>
+<table>
+  <thead><tr><th>Line</th><th>Syntax (verbatim)</th><th>Meaning</th></tr></thead>
+  <tbody>
+    <tr>
+      <td>Feature rule</td>
+      <td><code>&lt;features&gt;:&lt;TRES weights&gt;[;&lt;features&gt;:&lt;TRES weights&gt;...]</code></td>
+      <td>A node matches when its features contain ALL of the entry's features. Semicolon-separated entries may share a line. Most features wins; ties break by configured order.</td>
+    </tr>
+    <tr>
+      <td>Node override</td>
+      <td><code>node:&lt;glob&gt;:&lt;weights&gt;</code></td>
+      <td>fnmatch glob on the node name, checked before any feature rule; the first configured match wins.</td>
+    </tr>
+    <tr>
+      <td>Default</td>
+      <td><code>default:&lt;weights&gt;</code></td>
+      <td>Fallback for nodes matching no rule. At most one per file; a duplicate line is warned about and ignored.</td>
+    </tr>
+    <tr>
+      <td>Comment</td>
+      <td><code>#</code></td>
+      <td><code>#</code> starts a comment anywhere on a line.</td>
+    </tr>
+  </tbody>
+</table>
+
+<h3>Weights themselves</h3>
+<p>Weights are comma-separated <code>&lt;TRES Type&gt;=&lt;Numeric Weight&gt;</code>
+pairs, in the same form as the partition <code>TRESBillingWeights</code> option,
+e.g. <code>CPU=0.5,GRES/gpu=10.0</code>. Type names are matched
+case-insensitively after stripping a <code>gres/</code> or <code>gres:</code>
+prefix, so <code>GPU</code>, <code>gpu</code>, <code>GRES/gpu</code> and
+<code>gres:gpu</code> all price the same resource. Entries with an empty feature
+list, a missing separator, a non-numeric weight, or an empty weight list are
+invalid: the tool prints a warning to stderr and skips them; it does not fail the
+run.</p>
+
+<h3>Worked example (verbatim from weights.conf.example)</h3>
+<pre><code><span class="c"># Nodes with the gpu feature are billed at a discount on CPU but pay</span>
+<span class="c"># for GRES use; gpu,large nodes get an even cheaper CPU rate.</span>
+gpu:CPU=0.5,GRES/gpu=10.0;gpu,large:CPU=0.25,GRES/gpu=5.0
+
+<span class="c"># Node-name override for the big iron, whatever features it carries.</span>
+node:gpu-big-*:CPU=0.1,GRES/gpu=8.0
+
+<span class="c"># Everything else (e.g. cpu-only nodes) pays list price per CPU.</span>
+default:CPU=1.0</code></pre>
+<p>With this file and the fixture nodes from the test suite - <code>cpu1</code>
+(no features), <code>gpu1</code> (features <code>gpu</code>),
+<code>gpularge1</code> (features <code>gpu,large</code>) - resolution goes like
+this:</p>
+<table>
+  <thead><tr><th>Node</th><th>Features</th><th>Matched rule</th><th>Weights</th></tr></thead>
+  <tbody>
+    <tr><td><code>gpu-big-07</code></td><td>(anything)</td><td><code>node:gpu-big-*</code> (level 1)</td><td><code>CPU=0.1,GRES/gpu=8.0</code></td></tr>
+    <tr><td><code>gpularge1</code></td><td><code>gpu,large</code></td><td><code>gpu,large</code> (2 features beats 1)</td><td><code>CPU=0.25,GRES/gpu=5.0</code></td></tr>
+    <tr><td><code>gpu1</code></td><td><code>gpu</code></td><td><code>gpu</code></td><td><code>CPU=0.5,GRES/gpu=10.0</code></td></tr>
+    <tr><td><code>cpu1</code></td><td>(none)</td><td><code>default</code></td><td><code>CPU=1.0</code></td></tr>
+  </tbody>
+</table>
+</section>
+
+<section id="cli">
+<h2>Running the tool</h2>
+<pre><code>python3 tres_alloc.py --tsv &lt;DIR&gt; --weights &lt;FILE&gt;
+                      [--start &lt;EPOCH&gt;] [--end &lt;EPOCH&gt;]
+                      [--account &lt;NAME&gt;] [--json]</code></pre>
+
+<h3>Command-line options (semantics from the argparse definitions)</h3>
+<table>
+  <thead><tr><th>Option</th><th>Semantics</th></tr></thead>
+  <tbody>
+    <tr><td><code>--sqlite FILE</code></td><td>sqlite file with <code>job_table</code>/<code>node_table</code> rows. Mutually exclusive with <code>--tsv</code>; one of the two is required.</td></tr>
+    <tr><td><code>--tsv DIR</code></td><td>directory containing <code>job_table.tsv</code> and <code>node_table.tsv</code> with exactly the enforced headers.</td></tr>
+    <tr><td><code>--weights FILE</code></td><td>required. The weights configuration file.</td></tr>
+    <tr><td><code>--start EPOCH</code></td><td>only jobs with <code>time_start &gt;= EPOCH</code>. Integer epoch seconds; non-integer input is a hard error.</td></tr>
+    <tr><td><code>--end EPOCH</code></td><td>only jobs with <code>time_end &lt;= EPOCH</code>.</td></tr>
+    <tr><td><code>--account NAME</code></td><td>only jobs of this account (exact string match).</td></tr>
+    <tr><td><code>--json</code></td><td>also print machine-readable JSON on stdout, after the text tables.</td></tr>
+  </tbody>
+</table>
+
+<h3>What you get back</h3>
+<p>Three text tables plus a grand total, then - with <code>--json</code> - a JSON
+document. The report headers are <code>JOBID ACCOUNT NODES MATCHED RULE RAW
+TRES WEIGHTED</code> (per job), <code>JOBID NODE FEATURES RULE CPUS WEIGHTED</code>
+(per node), and <code>ACCOUNT TOTAL WEIGHTED</code> (per account), ending with a
+<code>TOTAL:</code> line. The JSON payload has one object per job with
+<code>jobid</code>, <code>account</code>, <code>nodelist</code>, <code>tres</code>,
+per-node <code>nodes[]</code> entries (<code>node</code>, <code>features</code>,
+<code>rule</code>, <code>cpus</code>, <code>cost</code>) and the job
+<code>cost</code>.</p>
+
+<h3>Worked run (the test fixture, verbatim numbers)</h3>
+<p>Four jobs over the fixture nodes, priced with
+<code>gpu:CPU=0.5,GRES/gpu=10.0;gpu,large:CPU=0.25,GRES/gpu=5.0</code>,
+<code>node:never-matches-*:CPU=99.0</code> and <code>default:CPU=1.0</code>:</p>
+<table>
+  <thead><tr><th>Job</th><th>Account</th><th>Nodes</th><th>Usage</th><th>Resolution</th><th class="num">Weighted</th></tr></thead>
+  <tbody>
+    <tr><td class="num">1</td><td><code>cpu-acct</code></td><td><code>cpu1</code></td><td><code>cpu=4</code></td><td>default rule</td><td class="num">4</td></tr>
+    <tr><td class="num">2</td><td><code>gpu-acct</code></td><td><code>gpu1</code></td><td><code>cpu=8,gpu=2</code></td><td>gpu rule: 8&times;0.5 + 2&times;10</td><td class="num">24</td></tr>
+    <tr><td class="num">3</td><td><code>mixed-acct</code></td><td><code>gpu1,gpularge1</code></td><td><code>cpu=8,gpu=4</code></td><td>per-node: gpu node 22 + gpu,large node 11</td><td class="num">33</td></tr>
+    <tr><td class="num">4</td><td><code>mixed-acct</code></td><td><code>mystery1</code></td><td><code>cpu=2,foo=1</code></td><td>default fallback; <code>foo</code> unpriced</td><td class="num">2</td></tr>
+  </tbody>
+</table>
+<p>Account totals: <code>cpu-acct</code> 4, <code>gpu-acct</code> 24,
+<code>mixed-acct</code> 35; <code>TOTAL: 63</code>. Adding
+<code>--end 3500</code> (jobs ending by that epoch) drops jobs 3 and 4 and the
+total becomes <code>TOTAL: 28</code> - the test suite asserts both numbers.</p>
+</section>
+
+<section id="inputs">
+<h2>Input data formats</h2>
+<p>Both input modes consume the same two tables. In TSV mode the headers are
+checked exactly (a mismatch is a hard error); in sqlite mode the queries select
+the same column names.</p>
+
+<h3>job_table</h3>
+<p>Required columns, in this order for TSV mode (<code>JOB_COLUMNS</code> in
+<code>tres_alloc.py</code>):</p>
+<pre><code>id_job	account	nodelist	tres_usage	time_start	time_end	partition</code></pre>
+<p>The names mirror the real slurmdbd schema (<code>job_table_fields</code> in
+<code>src/plugins/accounting_storage/mysql/accounting_storage_mysql.c</code>).
+Two ways to fill <code>tres_usage</code>, both documented in
+<code>export.sql</code>:</p>
+<ul>
+  <li><strong>Allocation-based, pure SQL:</strong> the commented SELECT over
+  <code>job_table</code> maps <code>j.tres_alloc AS tres_usage</code> (with
+  <code>j.deleted = 0</code> and a <code>UNIX_TIMESTAMP(...)</code> window).
+  Billing is then on ALLOCATED resources, not usage. Run it against the
+  slurmdb MySQL database with the database name fixed.</li>
+  <li><strong>Usage-based, via sacct:</strong> per-TRES usage totals live per
+  step in <code>step_table.tres_usage_in_tot</code> as a text string like
+  <code>"cpu=1024,mem=...,energy=..."</code>. Summing text-encoded TRES in pure
+  SQL is not portable, so the documented route is
+  <code>sacct -X -P -j &lt;all&gt; --format=JobIDRaw,AccountStart,NodeList,TRESUsageInTot,Start,End,Partition</code>
+  converted to the TSV header above. The tool itself accepts whatever TRES usage
+  string the export supplies.</li>
+</ul>
+
+<h3>node_table</h3>
+<p>Two columns: <code>node_name</code>, then <code>features</code> (comma
+separated, as SLURM spells them). This table <strong>cannot come from
+slurmdbd</strong> in this SLURM version - there is no node table (the only
+<code>features</code> column in the schema is <code>cluster_table</code>, for
+federation features). <code>export.sql</code> documents the controller-side
+routes:</p>
+<pre><code>scontrol -o show nodes | \
+  sed -e 's/^\([^ ]*\).*Nodes=\([^ ]*\)/\1\t\2/' &gt; node_table.tsv</code></pre>
+<p>or maintain the file by hand from slurm.conf <code>NodeName ...
+Feature=...</code> lines. Note this captures the features <em>now</em>, not when
+each job ran.</p>
+
+<div class="callout">
+  <svg class="c-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4m0-4h.01"/></svg>
+  <p><code>time_start</code> and <code>time_end</code> are epoch seconds
+  (integers). Non-numeric or empty values in a data row are treated as 0 for
+  filter comparisons; a non-integer value passed to <code>--start</code> or
+  <code>--end</code> on the command line aborts with an error.</p>
+</div>
+</section>
+
+<section id="edges">
+<h2>Behavioral edge cases</h2>
+<ul>
+  <li><strong>Heterogeneous jobs are billed per node.</strong> A 2-node job on a
+  <code>gpu</code> and a <code>gpu,large</code> node gets each node's own
+  weights - unlike the in-tree slurm.conf option, which falls back to partition
+  weights when a job's nodes disagree.</li>
+  <li><strong>Usage splits evenly over the job's nodes.</strong> Per-node usage
+  shares are not recorded in slurmdbd. A job that used GPUs on one node only but
+  held two nodes will over-attribute GPU share to the other node.</li>
+  <li><strong>A node with no features matches no feature rule</strong> (core
+  semantics), so it lands on the <code>default:</code> line - or is reported
+  <code>UNWEIGHTED</code> with zero cost if the file has no default.</li>
+  <li><strong>Unknown nodes</strong> (in a job's nodelist but missing from
+  node_table) are warned about, treated as having no features, and billed via
+  the default rule (or UNWEIGHTED).</li>
+  <li><strong>Ties between equal-length feature rules break by configured
+  order</strong> (stable sort), matching <code>_billing_feat_weights_update()</code>
+  in the core code. Node overrides are always checked before feature rules
+  regardless of position in the file, and among themselves in configured
+  order.</li>
+  <li><strong>Invalid rules are skipped, not fatal:</strong> warnings go to
+  stderr naming the line or entry; the run continues. Fatal errors (exit 1) are
+  reserved for unreadable inputs, missing files, bad TSV headers, and bad
+  <code>--start</code>/<code>--end</code> values.</li>
+  <li><strong>Unpriced TRES types are free:</strong> a type absent from the
+  matched rule's weights contributes 0 to cost.</li>
+  <li><strong>Nodelist ranges expand hostlist-style:</strong>
+  <code>n[01-03]</code> becomes <code>n01, n02, n03</code> with zero-padding
+  preserved; an unparsable range is warned about and taken literally as one
+  node name.</li>
+  <li><strong>Filters compose:</strong> <code>--start</code>, <code>--end</code>
+  and <code>--account</code> are ANDed. A selection that matches no jobs prints
+  a warning and an empty (zero) report rather than failing.</li>
+  <li><strong>Feature matching is exact-token:</strong> features compare
+  case-insensitively as exact comma-separated tokens; alternative feature
+  expressions of the form <code>a|b</code> (as generated by some
+  <code>node_features</code> plugins) are NOT expanded - same as the core
+  feature.</li>
+</ul>
+</section>
+
+<section id="faq">
+<h2>Troubleshooting and FAQ</h2>
+
+<h3>Every node comes out UNWEIGHTED</h3>
+<p>Either node_table.tsv has empty features for those nodes, or your weights file
+has no <code>default:</code> line and no rule matches. Check the features column
+first: <code>scontrol -o show nodes</code> output was not reduced to the
+<code>node_name&#9;features</code> two-column form, or the features were never set
+on the nodes.</p>
+
+<h3>Costs look like allocation, not usage</h3>
+<p>If your <code>tres_usage</code> column was filled from the pure-SQL
+<code>job_table.tres_alloc</code> variant in <code>export.sql</code>, you are
+billing allocated resources by design. For usage-based billing, switch the
+export to <code>sacct ... TRESUsageInTot</code> as documented.</p>
+
+<h3>"expected header ... got ..." when running --tsv</h3>
+<p>The header line must match the enforced column list exactly, including order
+and spelling - <code>id_job account nodelist tres_usage time_start time_end
+partition</code> for jobs, <code>node_name features</code> for nodes, TAB
+separated, one line. The tool prints the header it expected and the one it
+found.</p>
+
+<h3>My "gpu" rule does not price the GRES entries</h3>
+<p>It should: <code>GRES/gpu</code> and <code>gres:gpu</code> in weights are
+normalized to <code>gpu</code> and matched against usage strings that say
+<code>gpu=2</code>. If it still misses, check the usage string's spelling - only
+a <code>gres/</code> or <code>gres:</code> prefix is stripped, so
+<code>gpu_a100=1</code> is a different type than <code>gpu</code>.</p>
+
+<h3>Can I run this while jobs are running?</h3>
+<p>Yes. The tool only reads exported files; there is no lock, no daemon
+interaction, and it never writes anything except stdout.</p>
+
+<h3>Why do my numbers differ from the in-tree option's?</h3>
+<p>Three known divergences, all deliberate: usage is split evenly over the job's
+nodes (the core option bills the job as a whole when nodes agree); heterogeneous
+jobs are priced per node here (the core option uses partition weights there);
+and node features are whatever the export captured now, not when the job ran.</p>
+
+<h3>How do I machine-consume the results?</h3>
+<p>Use <code>--json</code>. The JSON document is appended after the text tables;
+it starts at the first line beginning with <code>{</code> (that is exactly how
+the test suite parses it).</p>
+</section>
+
+<section id="notdoes">
+<h2>What this does NOT do</h2>
+<ul>
+  <li><strong>It does not affect scheduling, fairness trees, or QOS enforcement
+  in slurmctld.</strong> This is reporting-side only: it cannot be used to bill
+  or throttle in real time. Use it for chargeback reports and trend analysis. If
+  you need in-controller weighted billing, that is the sibling
+  <code>TRESBillingWeightsByFeature</code> slurm.conf option.</li>
+  <li><strong>It does not patch anything.</strong> No daemon changes, no
+  slurm.conf changes, no rebuild. That is the point of the route - and the reason
+  it cannot enforce anything.</li>
+  <li><strong>It does not track historical node features.</strong> Features are
+  whatever the export captured now; nodes whose features changed mid-window are
+  billed with their current features.</li>
+  <li><strong>It does not know per-node usage.</strong> Usage is split evenly
+  across a job's nodes; per-node usage would require per-step, per-node data
+  (<code>step_table.nodelist</code> + usage strings) that this version does not
+  model here.</li>
+  <li><strong>It does not expand <code>a|b</code> feature
+  expressions.</strong> Nodes whose features come from plugins that emit
+  alternative expressions need those flattened before export.</li>
+  <li><strong>It does not read from slurmdbd directly.</strong> You run the
+  export; the tool reads files (TSV directory or sqlite file) you produced.</li>
+</ul>
+</section>
+
+<section id="tests">
+<h2>Testing</h2>
+<p>The suite is self-contained: it builds a sqlite database with the real-named
+columns, seeds 3 nodes (cpu-only, <code>gpu</code>; <code>gpu,large</code>) and
+4 jobs (including the 2-node heterogeneous job and a job on an unknown-feature
+node hitting the default fallback), runs the CLI in both <code>--sqlite</code>
+and <code>--tsv</code> modes plus a window filter, and asserts the printed table
+and JSON against hand-computed weighted costs. It prints both the tool's output
+and the hand-computed expectations. Exit 0 on success, nonzero on failure.</p>
+<pre><code>python3 tools/tres_billing_alloc/tests/run_tests.py</code></pre>
+<p>Verified passing on this branch: 22 checks, ending
+<code>ALL TESTS PASSED</code>, with job costs 4 / 24 / 33 / 2,
+<code>TOTAL: 63</code>, TSV-mode parity at <code>TOTAL: 63</code>, and the
+<code>--end 3500</code> window at <code>TOTAL: 28</code>.</p>
+</section>
+
+</article>
+</main>
+</div>
+
+<footer class="page">
+  <p>Facts on this page trace to <code>tools/tres_billing_alloc/</code> at branch
+  <code>feature/tres-billing-external-alloc</code> (commit 91b69d60d8), on top of
+  the sibling slurm.conf option commit 5e9803415d. Where the branch documents a
+  simplification (even usage split, current-features billing, no slurmdbd node
+  table), this page repeats it rather than improving on it.</p>
+</footer>
+</div>
+
+<script>
+(function () {
+  var root = document.documentElement;
+  var btn = document.getElementById("themeBtn");
+  var stored = null;
+  try { stored = localStorage.getItem("tres-docs-theme"); } catch (e) {}
+  if (stored === "light" || stored === "dark") root.setAttribute("data-theme", stored);
+  btn.addEventListener("click", function () {
+    var current = root.getAttribute("data-theme");
+    if (!current) {
+      current = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+    }
+    var next = current === "dark" ? "light" : "dark";
+    root.setAttribute("data-theme", next);
+    try { localStorage.setItem("tres-docs-theme", next); } catch (e) {}
+  });
+})();
+</script>
+</body>
+</html>
