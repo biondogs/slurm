@@ -1,0 +1,1648 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TRES Billing Weights by Feature — operator guide (patch-series route)</title>
+<meta name="description" content="Operator guide for the feature/tres-billing-patch-series route: per-feature TRES billing weights in Slurm, delivered as a three-commit patch series.">
+<style>
+/* ------------------------------------------------------------------ */
+/* Design tokens — quiet documentation palette, paper-and-ink with a  */
+/* deep teal accent. Every color in this page resolves to a variable. */
+/* ------------------------------------------------------------------ */
+:root {
+  color-scheme: light dark;
+
+  --bg: #f4f3ef;
+  --surface: #fbfaf7;
+  --surface-2: #edebe4;
+  --ink: #23272e;
+  --ink-soft: #4a525c;
+  --ink-faint: #5e6772;
+  --hairline: #ddd9cf;
+  --hairline-strong: #c8c3b6;
+
+  --accent: #0d6b60;
+  --accent-strong: #0a564d;
+  --accent-ink: #0b5f56;
+  --accent-wash: #e2eeec;
+
+  --warn-ink: #7a5800;
+  --warn-wash: #f2ebd8;
+
+  --code-bg: #f0eee8;
+  --code-border: #e0dcd1;
+  --code-ink: #2c333d;
+
+  --selection: rgba(13, 107, 96, 0.18);
+  --shadow: 0 1px 2px rgba(35, 39, 46, 0.06);
+
+  --font-body: system-ui, -apple-system, "Segoe UI", "Helvetica Neue", Arial, sans-serif;
+  --font-display: Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif;
+  --font-mono: ui-monospace, "Cascadia Code", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+  --s1: 0.25rem;
+  --s2: 0.5rem;
+  --s3: 0.75rem;
+  --s4: 1rem;
+  --s5: 1.5rem;
+  --s6: 2rem;
+  --s7: 3rem;
+
+  --radius: 8px;
+  --radius-sm: 5px;
+  --content-max: 880px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #14171c;
+    --surface: #1b1f26;
+    --surface-2: #232830;
+    --ink: #e7eaee;
+    --ink-soft: #b4bcc7;
+    --ink-faint: #8b94a0;
+    --hairline: #2e343d;
+    --hairline-strong: #3d444e;
+
+    --accent: #5ec4b6;
+    --accent-strong: #82d6ca;
+    --accent-ink: #6fcabc;
+    --accent-wash: #1c2b29;
+
+    --warn-ink: #d9a441;
+    --warn-wash: #2a2415;
+
+    --code-bg: #191d24;
+    --code-border: #2c323b;
+    --code-ink: #d3d9e0;
+
+    --selection: rgba(94, 196, 182, 0.25);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #14171c;
+  --surface: #1b1f26;
+  --surface-2: #232830;
+  --ink: #e7eaee;
+  --ink-soft: #b4bcc7;
+  --ink-faint: #8b94a0;
+  --hairline: #2e343d;
+  --hairline-strong: #3d444e;
+
+  --accent: #5ec4b6;
+  --accent-strong: #82d6ca;
+  --accent-ink: #6fcabc;
+  --accent-wash: #1c2b29;
+
+  --warn-ink: #d9a441;
+  --warn-wash: #2a2415;
+
+  --code-bg: #191d24;
+  --code-border: #2c323b;
+  --code-ink: #d3d9e0;
+
+  --selection: rgba(94, 196, 182, 0.25);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+}
+
+/* ------------------------------- base ---------------------------- */
+* { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  * { transition: none !important; }
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--font-body);
+  font-size: 1rem;
+  line-height: 1.65;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection { background: var(--selection); }
+
+a {
+  color: var(--accent-ink);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 2px;
+}
+a:hover { color: var(--accent-strong); }
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+h1, h2, h3 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--ink);
+}
+
+h1 { font-size: 2.1rem; margin: 0 0 var(--s3); letter-spacing: -0.01em; }
+h2 { font-size: 1.4rem; margin: var(--s7) 0 var(--s4); }
+h3 { font-size: 1.1rem; margin: var(--s5) 0 var(--s3); }
+
+p { margin: 0 0 var(--s4); }
+
+ul, ol { margin: 0 0 var(--s4); padding-left: var(--s5); }
+li { margin-bottom: var(--s2); }
+
+code, kbd, pre {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+:not(pre) > code {
+  background: var(--surface-2);
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius-sm);
+  padding: 0.05em 0.35em;
+  font-size: 0.875em;
+  color: var(--code-ink);
+  overflow-wrap: anywhere;
+}
+
+strong { font-weight: 650; }
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--hairline);
+  margin: var(--s6) 0;
+}
+
+/* ----------------------------- layout ---------------------------- */
+.masthead {
+  border-bottom: 1px solid var(--hairline);
+  background: var(--surface);
+}
+
+.masthead-inner {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: var(--s6) var(--s5) var(--s5);
+  display: flex;
+  gap: var(--s4);
+  align-items: flex-start;
+  justify-content: space-between;
+}
+
+.masthead h1 { max-width: 22ch; }
+
+.subtitle {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 1.05rem;
+  max-width: 62ch;
+}
+
+.meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2) var(--s5);
+  margin: var(--s5) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--ink-soft);
+}
+.meta li { margin: 0; }
+.meta .meta-key {
+  color: var(--ink-faint);
+  margin-right: var(--s1);
+}
+.meta code { font-size: 0.85em; }
+
+.theme-toggle {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  background: var(--bg);
+  color: var(--ink-soft);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius);
+  cursor: pointer;
+  padding: 0;
+}
+.theme-toggle:hover { color: var(--accent-ink); border-color: var(--accent); }
+.theme-toggle .icon { width: 20px; height: 20px; }
+.theme-toggle .icon-moon { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-sun { display: none; }
+:root[data-theme="dark"] .theme-toggle .icon-moon { display: block; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-toggle .icon-sun { display: none; }
+  :root:not([data-theme="light"]) .theme-toggle .icon-moon { display: block; }
+}
+
+.layout {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 0 var(--s5);
+  display: grid;
+  grid-template-columns: 216px minmax(0, 1fr);
+  gap: var(--s7);
+}
+
+/* ------------------------------- TOC ----------------------------- */
+.toc {
+  position: sticky;
+  top: var(--s5);
+  align-self: start;
+  max-height: calc(100vh - var(--s6));
+  overflow-y: auto;
+  padding: var(--s5) 0;
+  font-size: 0.85rem;
+}
+
+.toc-title {
+  font-size: 0.75rem;
+  font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--ink-faint);
+  margin: 0 0 var(--s3);
+}
+
+.toc ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.toc li { margin: 0; }
+.toc a {
+  display: block;
+  padding: var(--s1) var(--s3);
+  color: var(--ink-soft);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+.toc a:hover { color: var(--accent-ink); background: var(--accent-wash); }
+.toc a.is-active {
+  color: var(--accent-ink);
+  background: var(--accent-wash);
+  border-left-color: var(--accent);
+  font-weight: 600;
+}
+.toc .toc-num {
+  display: inline-block;
+  min-width: 1.6em;
+  color: var(--ink-faint);
+}
+.toc a.is-active .toc-num { color: var(--accent-ink); }
+
+/* ---------------------------- content ---------------------------- */
+.content {
+  min-width: 0;
+  max-width: var(--content-max);
+  padding-bottom: var(--s7);
+}
+
+section { scroll-margin-top: var(--s5); }
+
+.lede {
+  font-size: 1.1rem;
+  color: var(--ink-soft);
+  max-width: 68ch;
+}
+
+/* ----------------------------- tables ---------------------------- */
+.table-wrap {
+  overflow-x: auto;
+  margin: 0 0 var(--s5);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+caption {
+  text-align: left;
+  padding: var(--s3) var(--s4);
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+  caption-side: bottom;
+}
+
+th {
+  text-align: left;
+  font-weight: 650;
+  color: var(--ink-soft);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--hairline);
+  padding: var(--s2) var(--s4);
+  white-space: nowrap;
+}
+
+td {
+  padding: var(--s3) var(--s4);
+  border-bottom: 1px solid var(--hairline);
+  vertical-align: top;
+}
+
+tr:last-child td { border-bottom: 0; }
+td code, th code { white-space: nowrap; }
+
+/* --------------------------- code blocks ------------------------- */
+.codeblock {
+  position: relative;
+  margin: 0 0 var(--s5);
+}
+
+.codeblock pre {
+  margin: 0;
+  background: var(--code-bg);
+  border: 1px solid var(--code-border);
+  border-radius: var(--radius);
+  padding: var(--s4);
+  overflow-x: auto;
+  font-size: 0.85rem;
+  line-height: 1.6;
+  color: var(--code-ink);
+  box-shadow: var(--shadow);
+}
+
+.codeblock .copy-btn {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  background: var(--surface);
+  color: var(--ink-faint);
+  border: 1px solid var(--hairline-strong);
+  border-radius: var(--radius-sm);
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 120ms ease;
+  padding: 0;
+}
+.codeblock:hover .copy-btn,
+.codeblock:focus-within .copy-btn { opacity: 1; }
+.copy-btn:hover { color: var(--accent-ink); border-color: var(--accent); }
+.copy-btn .icon { width: 16px; height: 16px; }
+.copy-btn .icon-check { display: none; }
+.copy-btn.is-copied .icon-copy { display: none; }
+.copy-btn.is-copied .icon-check { display: block; color: var(--accent-ink); }
+@media (hover: none) {
+  .codeblock .copy-btn { opacity: 1; }
+}
+
+/* ---------------------------- callouts --------------------------- */
+.callout {
+  display: flex;
+  gap: var(--s3);
+  align-items: flex-start;
+  background: var(--accent-wash);
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  padding: var(--s4);
+  margin: 0 0 var(--s5);
+  font-size: 0.95rem;
+}
+.callout.warn { background: var(--warn-wash); }
+.callout .icon {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 0.2em;
+  color: var(--accent-ink);
+}
+.callout.warn .icon { color: var(--warn-ink); }
+.callout p { margin: 0; }
+.callout p + p { margin-top: var(--s2); }
+
+/* ---------------------------- figures ---------------------------- */
+figure { margin: 0 0 var(--s5); }
+
+.fig-scroll {
+  overflow-x: auto;
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: var(--s4);
+}
+
+.fig-scroll svg {
+  display: block;
+  min-width: 640px;
+  width: 100%;
+  height: auto;
+}
+
+figcaption {
+  margin-top: var(--s2);
+  font-size: 0.8rem;
+  color: var(--ink-faint);
+}
+
+/* SVG diagram classes — colors flow through the theme variables */
+.dg-box { fill: var(--code-bg); stroke: var(--hairline-strong); stroke-width: 1; }
+.dg-box-accent { fill: var(--accent-wash); stroke: var(--accent); stroke-width: 1; }
+.dg-arrow { stroke: var(--ink-faint); stroke-width: 1.5; fill: none; }
+.dg-arrow-accent { stroke: var(--accent); stroke-width: 1.5; fill: none; }
+.dg-dashed { stroke-dasharray: 5 4; }
+.dg-title { fill: var(--ink); font: 600 13px system-ui, sans-serif; }
+.dg-text { fill: var(--ink-soft); font: 12px system-ui, sans-serif; }
+.dg-small { fill: var(--ink-faint); font: 11px system-ui, sans-serif; }
+.dg-mono { fill: var(--code-ink); font: 11px ui-monospace, Menlo, Consolas, monospace; }
+.dg-mono-accent { fill: var(--accent-ink); font: 600 11px ui-monospace, Menlo, Consolas, monospace; }
+.dg-edge-label { fill: var(--ink-faint); font: 11px system-ui, sans-serif; }
+
+/* ------------------------------ FAQ ------------------------------ */
+.faq { margin: 0 0 var(--s5); }
+
+.faq details {
+  border: 1px solid var(--hairline);
+  border-radius: var(--radius);
+  background: var(--surface);
+  margin-bottom: var(--s2);
+}
+
+.faq summary {
+  cursor: pointer;
+  padding: var(--s3) var(--s4);
+  font-weight: 600;
+  color: var(--ink);
+  list-style: none;
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  border-radius: var(--radius);
+}
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary .icon {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--ink-faint);
+  transition: transform 120ms ease;
+}
+.faq details[open] summary .icon { transform: rotate(90deg); }
+.faq details[open] summary {
+  border-bottom: 1px solid var(--hairline);
+  border-radius: var(--radius) var(--radius) 0 0;
+}
+.faq .faq-body { padding: var(--s3) var(--s4) var(--s4) calc(var(--s4) + 16px + var(--s3)); }
+.faq .faq-body p:last-child { margin-bottom: 0; }
+
+/* ---------------------------- footer ----------------------------- */
+.colophon {
+  border-top: 1px solid var(--hairline);
+  margin-top: var(--s7);
+  padding: var(--s5) 0 var(--s6);
+  font-size: 0.85rem;
+  color: var(--ink-faint);
+}
+.colophon p { margin: 0 0 var(--s2); max-width: 78ch; }
+
+/* --------------------------- responsive -------------------------- */
+@media (max-width: 1079px) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .toc {
+    position: static;
+    max-height: none;
+    padding: var(--s5) 0 var(--s4);
+    border-bottom: 1px solid var(--hairline);
+    margin-bottom: var(--s5);
+  }
+  .toc ol {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--s1);
+  }
+  .toc a {
+    border-left: 0;
+    border: 1px solid var(--hairline);
+    border-radius: 999px;
+    padding: var(--s1) var(--s3);
+    background: var(--surface);
+  }
+  .toc a.is-active { border-color: var(--accent); }
+}
+
+@media (max-width: 560px) {
+  .masthead-inner { padding: var(--s5) var(--s4) var(--s4); }
+  .layout { padding: 0 var(--s4); }
+  h1 { font-size: 1.7rem; }
+  h2 { font-size: 1.25rem; margin-top: var(--s6); }
+  .meta { gap: var(--s1) var(--s4); }
+}
+
+@media print {
+  .toc, .theme-toggle, .copy-btn { display: none; }
+  .layout { display: block; }
+  body { background: #fff; color: #000; }
+}
+</style>
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-sun" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="4.5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <g stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+        <path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M18.7 5.3l-1.8 1.8M7.1 16.9l-1.8 1.8"/>
+      </g>
+    </symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24">
+      <path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24">
+      <rect x="8" y="8" width="13" height="13" rx="2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3" fill="none" stroke="currentColor" stroke-width="1.8"/>
+    </symbol>
+    <symbol id="i-check" viewBox="0 0 24 24">
+      <path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <symbol id="i-info" viewBox="0 0 24 24">
+      <circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.8"/>
+      <path d="M12 11v5.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="12" cy="7.6" r="1.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M12 3.5 22 20H2L12 3.5Z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      <path d="M12 10v4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      <circle cx="12" cy="17.2" r="1.2" fill="currentColor"/>
+    </symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24">
+      <path d="M9 5l7 7-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+    </symbol>
+    <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="var(--ink-faint)"/>
+    </marker>
+    <marker id="arrowhead-accent" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0 0L10 5L0 10Z" fill="var(--accent)"/>
+    </marker>
+  </defs>
+</svg>
+
+<header class="masthead">
+  <div class="masthead-inner">
+    <div>
+      <h1>TRES Billing Weights by Feature</h1>
+      <p class="subtitle">Operator guide for the <code>feature/tres-billing-patch-series</code>
+      route: per-feature TRES billing weights in Slurm, delivered as a three-commit patch
+      series on top of master.</p>
+      <ul class="meta">
+        <li><span class="meta-key">Branch</span><code>feature/tres-billing-patch-series</code></li>
+        <li><span class="meta-key">Base</span><code>5a5bd78d10</code> (master)</li>
+        <li><span class="meta-key">Option</span><code>TRESBillingWeightsByFeature</code></li>
+        <li><span class="meta-key">Unit test</span><code>tres-billing-test</code></li>
+      </ul>
+    </div>
+    <button class="theme-toggle" id="theme-toggle" type="button"
+            aria-label="Switch between light and dark theme">
+      <svg class="icon icon-sun" aria-hidden="true"><use href="#i-sun"/></svg>
+      <svg class="icon icon-moon" aria-hidden="true"><use href="#i-moon"/></svg>
+    </button>
+  </div>
+</header>
+
+<div class="layout">
+
+<nav class="toc" aria-label="Table of contents">
+  <p class="toc-title">Contents</p>
+  <ol>
+    <li><a href="#overview"><span class="toc-num">1</span>Overview</a></li>
+    <li><a href="#how-it-works"><span class="toc-num">2</span>How it works</a></li>
+    <li><a href="#resolution"><span class="toc-num">3</span>Weight resolution</a></li>
+    <li><a href="#install"><span class="toc-num">4</span>Install and deploy</a></li>
+    <li><a href="#config"><span class="toc-num">5</span>Configuration reference</a></li>
+    <li><a href="#edge-cases"><span class="toc-num">6</span>Edge cases</a></li>
+    <li><a href="#verification"><span class="toc-num">7</span>Verification</a></li>
+    <li><a href="#troubleshooting"><span class="toc-num">8</span>Troubleshooting</a></li>
+    <li><a href="#limits"><span class="toc-num">9</span>What this does not do</a></li>
+    <li><a href="#source-map"><span class="toc-num">10</span>Source map</a></li>
+  </ol>
+</nav>
+
+<main class="content">
+<!-- ============================== 1 ============================== -->
+<section id="overview" aria-labelledby="overview-h">
+  <h2 id="overview-h">1. Overview: what problem this solves</h2>
+  <p class="lede">Slurm bills every job&rsquo;s usage from one billing-weight table &mdash;
+  the partition&rsquo;s <code>TRESBillingWeights</code>, defaulting to the allocated CPU
+  count. Every node in a partition is billed the same way. This route adds a single
+  cluster-level option that bills nodes according to their features instead.</p>
+
+  <p>On a cluster where one partition holds both GPU nodes and plain CPU nodes, the
+  upstream mechanisms are awkward:</p>
+  <ul>
+    <li>Partition <code>TRESBillingWeights</code> applies one weight table to the whole
+    partition, so GPU nodes and CPU nodes must either share weights or be split into
+    separate partitions.</li>
+    <li><code>NodeName=... TRESWeights=...</code> is per-node, so it has to be repeated
+    for every node of every type &mdash; and upstream Slurm parsed it but never used it
+    for billing.</li>
+  </ul>
+
+  <p>This branch adds <code>TRESBillingWeightsByFeature</code> to
+  <code>slurm.conf</code>: a semicolon-separated list of
+  <code>&lt;features&gt;:&lt;TRES weights&gt;</code> entries. A node is billed with the
+  weights of the entry whose features it fully has, so GPU nodes can be billed as
+  <code>CPU=0.5,GRES/gpu=10.0</code> and CPU-only nodes as <code>CPU=1.0</code> without
+  any per-node configuration:</p>
+
+  <div class="codeblock">
+    <pre><code>TRESBillingWeightsByFeature="gpu:CPU=0.5,GRES/gpu=10.0;gpu,large:CPU=0.25"</code></pre>
+    <button class="copy-btn" type="button" aria-label="Copy code to clipboard">
+      <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+      <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+    </button>
+  </div>
+
+  <p>What actually changes when the option is set:</p>
+  <ul>
+    <li>A job&rsquo;s <strong>billable TRES</strong> (<code>job_ptr-&gt;billable_tres</code>
+    and the <code>billing</code> entry of its allocated-TRES array) is computed from the
+    weights its allocated nodes resolve to. That number feeds fairshare and QOS usage in
+    the multifactor priority plugin, the TRES billing limit on jobs, and accounting
+    storage.</li>
+    <li>Each node&rsquo;s <strong>Billing TRES</strong>
+    (<code>node_ptr-&gt;tres_cnt[TRES_ARRAY_BILLING]</code>) is computed from node-level
+    weights and aggregated into the cluster-wide Billing TRES count.</li>
+  </ul>
+
+  <p>The route is delivered as three small commits (config plumbing, then the resolver
+  and its unit test, then the consumers) rather than one large change, and the series
+  ends byte-identical to the reviewed monolithic change (tree
+  <code>d44ebf3d9c9b9c09dd44096f6bf4a54bdc52739c</code>, the same tree as master&rsquo;s
+  commit <code>5e9803415d</code>). Section 2 explains the layering and how the series is
+  rebased onto new upstream releases.</p>
+
+  <div class="callout">
+    <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+    <div>
+      <p><strong>Choose this route when</strong> you want feature-based billing weights
+      delivered as small, reviewable commits you can rebase per release, keep in a fork,
+      and carry through Slurm upgrades. The final tree is identical to the monolithic
+      version of the same feature, so nothing is lost by taking the series.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 2 ============================== -->
+<section id="how-it-works" aria-labelledby="how-it-works-h">
+  <h2 id="how-it-works-h">2. How it works: three commits, one flow</h2>
+
+  <p>The feature is split into three commits that stack in dependency order. Each layer
+  has one job: C1 makes the option exist and travel between daemons, C2 teaches Slurm
+  how to resolve weights for a node, C3 makes the billing calculations actually ask the
+  resolver.</p>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 720 500" role="img" aria-label="Diagram of the three-commit layering: C1 config plumbing at the bottom, C2 resolver and unit test in the middle, C3 billing consumers on top, each built on the layer below, all on top of upstream master.">
+        <!-- C3 (top) -->
+        <rect class="dg-box-accent" x="40" y="14" width="640" height="122" rx="8"/>
+        <text class="dg-mono-accent" x="60" y="40">C3 · d9a5b376d3</text>
+        <text class="dg-title" x="172" y="40">Billing - Apply node-weighted TRES to job billing calculations</text>
+        <text class="dg-mono" x="60" y="64">src/slurmctld/job_mgr.c      _job_uniform_node_weights(), calc_job_billable_tres()</text>
+        <text class="dg-mono" x="60" y="82">src/slurmctld/controller.c     _set_node_billing_tres(), _update_cluster_tres() node lock</text>
+        <text class="dg-mono" x="60" y="100">node_mgr.c · partition_mgr.c · slurm_protocol_api.c/.h · priority_multifactor.c</text>
+        <text class="dg-small" x="60" y="122">7 files · +91/−12 — consumers only; does not touch the test</text>
+
+        <!-- arrow C2 -> C3 -->
+        <path class="dg-arrow" d="M360 176 V 148" marker-end="url(#arrowhead)"/>
+        <text class="dg-edge-label" x="372" y="166">builds on</text>
+
+        <!-- C2 (middle) -->
+        <rect class="dg-box" x="40" y="184" width="640" height="122" rx="8"/>
+        <text class="dg-mono-accent" x="60" y="210">C2 · e2fea64bc6</text>
+        <text class="dg-title" x="172" y="210">Node - Resolve billing TRES weights by node features</text>
+        <text class="dg-mono" x="60" y="234">src/common/node_conf.c/.h      node_get_billing_weights() + lazy parsed-map cache</text>
+        <text class="dg-mono" x="60" y="252">testsuite/slurm_unit/common/tres-billing-test.c (new) + Makefile.am/.in</text>
+        <text class="dg-small" x="60" y="274">5 files · +577/−7 — resolver, cache, and the unit test that pins its rules</text>
+
+        <!-- arrow C1 -> C2 -->
+        <path class="dg-arrow" d="M360 346 V 318" marker-end="url(#arrowhead)"/>
+        <text class="dg-edge-label" x="372" y="336">builds on</text>
+
+        <!-- C1 (bottom) -->
+        <rect class="dg-box" x="40" y="354" width="640" height="104" rx="8"/>
+        <text class="dg-mono-accent" x="60" y="380">C1 · cdd7c6c684</text>
+        <text class="dg-title" x="172" y="380">Config - Add TRESBillingWeightsByFeature option</text>
+        <text class="dg-mono" x="60" y="404">read_config.c · slurm/slurm.h · slurm_protocol_pack.c · config_info.c</text>
+        <text class="dg-mono" x="60" y="422">proc_req.c · doc/man/man5/slurm.conf.5</text>
+        <text class="dg-small" x="60" y="444">6 files · +47 — pure option plumbing, no behavior</text>
+
+        <!-- base -->
+        <line x1="40" y1="472" x2="680" y2="472" stroke="var(--hairline-strong)" stroke-width="2"/>
+        <text class="dg-small" x="40" y="492">upstream master · 5a5bd78d10</text>
+      </svg>
+    </div>
+    <figcaption>Figure 1. The three-commit layering. C1 adds the option, C2 resolves it
+    per node and ships its test, C3 wires the billing consumers. File lists are the
+    actual per-commit contents.</figcaption>
+  </figure>
+
+  <div class="table-wrap">
+    <table>
+      <caption>Commit contents as they exist at the branch head (d9a5b376d3).</caption>
+      <thead>
+        <tr><th>Commit</th><th>Subject</th><th>Files</th><th>Role</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>cdd7c6c684</code></td>
+          <td>Config - Add TRESBillingWeightsByFeature option</td>
+          <td>6, +47</td>
+          <td>Option parsing, cluster struct field, protocol pack/unpack, <code>scontrol show config</code> key pair, man page. No billing behavior.</td>
+        </tr>
+        <tr>
+          <td><code>e2fea64bc6</code></td>
+          <td>Node - Resolve billing TRES weights by node features</td>
+          <td>5, +577/−7</td>
+          <td>The resolver (<code>node_get_billing_weights()</code>), its lazily rebuilt parsed-map cache, the <code>tres_weights_cnt</code> guard field, and the <code>tres-billing-test</code> unit test.</td>
+        </tr>
+        <tr>
+          <td><code>d9a5b376d3</code></td>
+          <td>Billing - Apply node-weighted TRES to job billing calculations</td>
+          <td>7, +91/−12</td>
+          <td>Consumers: job billable TRES, per-node Billing TRES, the <code>locked</code> parameter threaded through <code>slurm_get_tres_weight_array()</code>, and the lock widening in <code>_update_cluster_tres()</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Per-release rebase flow</h3>
+
+  <p>The series is maintained by rebasing the three commits onto each new upstream
+  release, in order, and re-running the verification build after the last one lands.
+  Rebasing layer by layer keeps conflicts local: C1 only touches option-plumbing files,
+  C2 only the resolver and its test, C3 only consumer call sites.</p>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 760 330" role="img" aria-label="Rebase flow diagram: upstream master feeds C1, C1 feeds C2, C2 feeds C3, and C3 feeds a verification build step that runs the Docker build and the unit test suite; a dashed arrow loops from the verification step back to upstream for the next release.">
+        <!-- upstream -->
+        <rect class="dg-box" x="8" y="96" width="150" height="76" rx="8"/>
+        <text class="dg-title" x="24" y="126">upstream</text>
+        <text class="dg-title" x="24" y="144">master</text>
+        <text class="dg-small" x="24" y="162">new release</text>
+
+        <!-- C1 -->
+        <rect class="dg-box-accent" x="198" y="96" width="112" height="76" rx="8"/>
+        <text class="dg-mono-accent" x="212" y="126">C1</text>
+        <text class="dg-text" x="212" y="144">config</text>
+        <text class="dg-small" x="212" y="162">option</text>
+
+        <!-- C2 -->
+        <rect class="dg-box-accent" x="350" y="96" width="112" height="76" rx="8"/>
+        <text class="dg-mono-accent" x="364" y="126">C2</text>
+        <text class="dg-text" x="364" y="144">resolver</text>
+        <text class="dg-small" x="364" y="162">+ test</text>
+
+        <!-- C3 -->
+        <rect class="dg-box-accent" x="502" y="96" width="112" height="76" rx="8"/>
+        <text class="dg-mono-accent" x="516" y="126">C3</text>
+        <text class="dg-text" x="516" y="144">consumers</text>
+        <text class="dg-small" x="516" y="162">billing</text>
+
+        <!-- arrows -->
+        <path class="dg-arrow-accent" d="M158 134 H 190" marker-end="url(#arrowhead-accent)"/>
+        <path class="dg-arrow-accent" d="M310 134 H 342" marker-end="url(#arrowhead-accent)"/>
+        <path class="dg-arrow-accent" d="M462 134 H 494" marker-end="url(#arrowhead-accent)"/>
+
+        <!-- verify box -->
+        <path class="dg-arrow" d="M558 172 V 240 H 426" marker-end="url(#arrowhead)"/>
+        <rect class="dg-box" x="180" y="224" width="246" height="86" rx="8"/>
+        <text class="dg-title" x="196" y="250">verification build</text>
+        <text class="dg-mono" x="196" y="270">build-in-docker.sh &lt;worktree&gt;</text>
+        <text class="dg-mono" x="196" y="286">make -C testsuite/slurm_unit/common check</text>
+        <text class="dg-small" x="196" y="303">expect 3/3 PASS incl. tres-billing-test</text>
+
+        <!-- loop back -->
+        <path class="dg-arrow dg-dashed" d="M180 267 H 83 V 182" marker-end="url(#arrowhead)"/>
+        <text class="dg-edge-label" x="94" y="222">next release:</text>
+        <text class="dg-edge-label" x="94" y="236">rebase C1..C3,</text>
+        <text class="dg-edge-label" x="94" y="250">rebuild, retest</text>
+      </svg>
+    </div>
+    <figcaption>Figure 2. Per-release rebase flow. The three commits are rebased in
+    order onto the new upstream, then the whole tree goes through the Docker build and
+    the unit-suite check before it is considered good.</figcaption>
+  </figure>
+
+  <p>The verification step is the Docker recipe on the build host:</p>
+
+  <div class="codeblock">
+    <pre><code>/home/joe/Downloads/slurm-branches/build-in-docker.sh \
+    /home/joe/Downloads/slurm-branches/route3-series</code></pre>
+    <button class="copy-btn" type="button" aria-label="Copy code to clipboard">
+      <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+      <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+    </button>
+  </div>
+
+  <p>It configures, builds, and runs
+  <code>make -C testsuite/slurm_unit/common check</code> inside the
+  <code>slurm-build:latest</code> container. A good run ends with <code># TOTAL: 3</code>
+  / <code># PASS: 3</code> / <code># FAIL: 0</code> / <code># ERROR: 0</code> and the
+  <code>tres-billing-test</code> demo table (section 7). Two traps are handled by the
+  script and documented for maintainers in
+  <a href="../agent/AGENTS.md">docs/agent/AGENTS.md</a>: <code>libtoolize</code> deletes
+  the tracked <code>auxdir/</code> scripts (the script restores them with
+  <code>git checkout -- auxdir/</code>), and a linked worktree needs the parent
+  repository&rsquo;s <code>.git</code> directory bind-mounted or that restore step
+  fails.</p>
+
+  <div class="callout warn">
+    <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+    <div>
+      <p><strong>The series is not bisectable per commit.</strong> C2 calls
+      <code>slurm_get_tres_weight_array()</code> with the new fourth <code>locked</code>
+      argument, but that signature change ships in C3. Only C1 and the branch tip are
+      expected to build; <code>git bisect</code> across C2 will fail to compile. If
+      per-commit builds ever matter, move <code>src/common/slurm_protocol_api.c/.h</code>
+      from C3 into C1.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 3 ============================== -->
+<section id="resolution" aria-labelledby="resolution-h">
+  <h2 id="resolution-h">3. Weight resolution: precedence and matching</h2>
+
+  <p>Two questions are answered at runtime: which weights does a node resolve to, and
+  may a job be billed with them. The first is per node; the second is per job and adds
+  the uniformity rule.</p>
+
+  <figure>
+    <div class="fig-scroll">
+      <svg viewBox="0 0 740 372" role="img" aria-label="Two-panel precedence diagram. Left panel, node-level resolution: a node first tries TRESBillingWeightsByFeature entries, then NodeName TRESWeights when built for the current TRES count, otherwise no node-level weights. Right panel, job-level billing: if every allocated node resolves to identical weights the job is billed with them, otherwise the partition TRESBillingWeights, otherwise the total allocated CPU count.">
+        <!-- left panel title -->
+        <text class="dg-title" x="8" y="24">Node-level resolution</text>
+        <text class="dg-small" x="8" y="42">node_get_billing_weights()</text>
+
+        <!-- A -->
+        <rect class="dg-box" x="8" y="54" width="280" height="40" rx="8"/>
+        <text class="dg-text" x="24" y="79">node needs billing weights</text>
+
+        <path class="dg-arrow" d="M148 94 V 112" marker-end="url(#arrowhead)"/>
+
+        <!-- B decision -->
+        <rect class="dg-box" x="8" y="116" width="280" height="68" rx="8"/>
+        <text class="dg-text" x="24" y="138">matches a TRESBillingWeightsByFeature</text>
+        <text class="dg-text" x="24" y="154">entry? node has ALL its features</text>
+        <text class="dg-small" x="24" y="172">active features, else configured</text>
+
+        <!-- B -> C yes -->
+        <path class="dg-arrow-accent" d="M288 150 H 312" marker-end="url(#arrowhead-accent)"/>
+        <text class="dg-edge-label" x="292" y="142">yes</text>
+        <rect class="dg-box-accent" x="316" y="120" width="148" height="60" rx="8"/>
+        <text class="dg-text" x="330" y="142">entry weights</text>
+        <text class="dg-small" x="330" y="158">most features wins;</text>
+        <text class="dg-small" x="330" y="172">ties → first entry</text>
+
+        <!-- B -> D no -->
+        <path class="dg-arrow" d="M148 184 V 206" marker-end="url(#arrowhead)"/>
+        <text class="dg-edge-label" x="156" y="198">no</text>
+
+        <!-- D decision -->
+        <rect class="dg-box" x="8" y="210" width="280" height="68" rx="8"/>
+        <text class="dg-text" x="24" y="232">NodeName TRESWeights set and</text>
+        <text class="dg-text" x="24" y="248">built for current TRES count?</text>
+        <text class="dg-small" x="24" y="266">tres_weights_cnt == g_tres_count</text>
+
+        <!-- D -> E yes -->
+        <path class="dg-arrow-accent" d="M288 244 H 312" marker-end="url(#arrowhead-accent)"/>
+        <text class="dg-edge-label" x="292" y="236">yes</text>
+        <rect class="dg-box-accent" x="316" y="214" width="148" height="60" rx="8"/>
+        <text class="dg-text" x="330" y="236">node TRESWeights</text>
+        <text class="dg-small" x="330" y="252">per-node, from</text>
+        <text class="dg-small" x="330" y="266">NodeName= line</text>
+
+        <!-- D -> F no -->
+        <path class="dg-arrow" d="M148 278 V 300" marker-end="url(#arrowhead)"/>
+        <text class="dg-edge-label" x="156" y="292">no</text>
+
+        <!-- F -->
+        <rect class="dg-box" x="8" y="304" width="280" height="40" rx="8"/>
+        <text class="dg-text" x="24" y="329">no node-level weights (NULL)</text>
+
+        <!-- dashed connector left -> right -->
+        <path class="dg-arrow dg-dashed" d="M288 324 H 468 V 74 H 480" marker-end="url(#arrowhead)"/>
+        <text class="dg-edge-label" x="330" y="316">resolved weights feed the job check</text>
+
+        <!-- right panel title -->
+        <text class="dg-title" x="488" y="24">Job-level billing</text>
+        <text class="dg-small" x="488" y="42">calc_job_billable_tres()</text>
+
+        <!-- G decision -->
+        <rect class="dg-box" x="488" y="54" width="224" height="64" rx="8"/>
+        <text class="dg-text" x="502" y="76">all allocated nodes resolve</text>
+        <text class="dg-text" x="502" y="92">to identical weights?</text>
+        <text class="dg-small" x="502" y="110">heterogeneous jobs: no</text>
+
+        <!-- G -> H yes -->
+        <path class="dg-arrow-accent" d="M600 118 V 136" marker-end="url(#arrowhead-accent)"/>
+        <text class="dg-edge-label" x="608" y="130">yes</text>
+        <rect class="dg-box-accent" x="488" y="140" width="224" height="40" rx="8"/>
+        <text class="dg-text" x="502" y="165">bill job with node weights</text>
+
+        <!-- G -> I no, routed right -->
+        <path class="dg-arrow dg-dashed" d="M712 86 H 726 V 226 H 718" marker-end="url(#arrowhead)"/>
+        <text class="dg-edge-label" x="716" y="78">no</text>
+
+        <!-- I -->
+        <rect class="dg-box" x="488" y="206" width="224" height="44" rx="8"/>
+        <text class="dg-text" x="502" y="224">no / mixed → partition</text>
+        <text class="dg-mono" x="502" y="242">TRESBillingWeights</text>
+
+        <!-- I -> J -->
+        <path class="dg-arrow" d="M600 250 V 272" marker-end="url(#arrowhead)"/>
+        <text class="dg-edge-label" x="608" y="266">unset</text>
+
+        <!-- J -->
+        <rect class="dg-box" x="488" y="276" width="224" height="44" rx="8"/>
+        <text class="dg-text" x="502" y="294">none → total allocated</text>
+        <text class="dg-mono" x="502" y="312">CPUs (CPU=1 billing)</text>
+      </svg>
+    </div>
+    <figcaption>Figure 3. Precedence. Left: per-node resolution order inside
+    <code>node_get_billing_weights()</code>. Right: the job-level uniformity rule inside
+    <code>calc_job_billable_tres()</code>; a job without uniform node weights falls back
+    to the partition table, then to CPU count.</figcaption>
+  </figure>
+
+  <h3>Node-level rules</h3>
+  <ul>
+    <li><strong>Entry match</strong> means the node has <em>all</em> of an entry&rsquo;s
+    features. The node&rsquo;s active features (<code>FeaturesAct</code>) are used; when
+    none are active, the node&rsquo;s configured <code>Features</code> are used instead.
+    A node with no features at all never matches an entry.</li>
+    <li><strong>Most features wins.</strong> If several entries match, the entry with the
+    most features is used. Entries are sorted by feature count descending at parse time
+    and ties keep configured order, so the first matching entry in
+    <code>TRESBillingWeightsByFeature</code> breaks a tie.</li>
+    <li><strong>Feature comparison</strong> is case-insensitive and exact, on
+    comma-separated tokens. Alternative feature expressions of the form
+    <code>a|b</code> (as some <code>node_features</code> plugins generate) are
+    <em>not</em> expanded.</li>
+    <li><strong>An entry&rsquo;s weight array replaces, never merges.</strong> Weights are
+    parsed into a fresh zero-initialized array sized by the cluster TRES count, so a TRES
+    type an entry does not list gets weight 0 for that entry &mdash; the
+    <code>gpu,large:CPU=0.25</code> example bills GPU nodes with
+    <code>GRES/gpu=0</code> unless the entry lists it.</li>
+    <li><strong>Fallback to NodeName weights.</strong> If no entry matches, the
+    node&rsquo;s <code>NodeName=</code> <code>TRESWeights</code> are used &mdash; but only
+    while the weight array was built for the cluster&rsquo;s current TRES count
+    (<code>tres_weights_cnt == g_tres_count</code>). After a runtime TRES addition the
+    count can drift until the next reconfig rebuilds the arrays; in that window billing
+    falls back to the partition weights.</li>
+    <li><strong>No weights</strong> resolves to NULL, which sends billing down the
+    partition path.</li>
+  </ul>
+
+  <h3>Job-level rule: uniformity</h3>
+  <p>A job is billed with node-level weights only when <em>every</em> node allocated to
+  it resolves to the same weights &mdash; the resolver compares the full weight arrays
+  element by element (<code>memcmp</code> over <code>g_tres_count</code> doubles). If any
+  allocated node has no node-level weights, or the arrays differ, the job falls back to
+  the partition&rsquo;s <code>TRESBillingWeights</code>, and if that is unset, to the
+  total number of allocated CPUs. Heterogeneous jobs (<code>sbatch --hetjob</code>) are
+  excluded up front and always use the partition weights.</p>
+
+  <h3>Where the numbers land</h3>
+  <ul>
+    <li><code>calc_job_billable_tres()</code> (src/slurmctld/job_mgr.c) sets
+    <code>job_ptr-&gt;billable_tres</code> and, through <code>job_set_alloc_tres()</code>,
+    the <code>billing</code> entry of <code>tres_alloc_cnt</code>. The allocated-TRES
+    string built from that array is what <code>scontrol show job</code> reports, and
+    <code>billable_tres</code> is exported to accounting storage and the Lua broker.</li>
+    <li>The multifactor priority plugin calls <code>calc_job_billable_tres()</code> from
+    <code>_apply_new_usage()</code>, so fairshare and QOS usage accounting move with the
+    new weights.</li>
+    <li><code>_set_node_billing_tres()</code> (src/slurmctld/controller.c) sets each
+    node&rsquo;s Billing TRES from node-level weights, falling back to the highest
+    partition billing and then the node&rsquo;s CPU count as before; the values are summed
+    into the cluster-wide Billing TRES count by <code>set_cluster_tres()</code>.</li>
+  </ul>
+</section>
+
+<!-- ============================== 4 ============================== -->
+<section id="install" aria-labelledby="install-h">
+  <h2 id="install-h">4. Install and deploy</h2>
+
+  <ol>
+    <li><strong>Build and install</strong> Slurm from this branch (or cherry-pick the
+    three commits onto your Slurm version). The daemons must be the new binaries; a
+    config change alone does nothing on an old build. For development builds and the
+    container recipe, see <a href="../agent/AGENTS.md">docs/agent/AGENTS.md</a>.</li>
+    <li><strong>Add the option to</strong> <code>slurm.conf</code>. It is a plain string
+    option, unset by default:
+    <div class="codeblock">
+      <pre><code>TRESBillingWeightsByFeature="gpu:CPU=0.5,GRES/gpu=10.0;gpu,large:CPU=0.25"</code></pre>
+      <button class="copy-btn" type="button" aria-label="Copy code to clipboard">
+        <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+        <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+      </button>
+    </div></li>
+    <li><strong>Apply it</strong> with <code>scontrol reconfig</code> (or restart
+    slurmctld). No runtime setter for this option was found in this tree, so change it
+    in <code>slurm.conf</code> and reconfig. The resolver cache is keyed on the conf
+    string and the cluster TRES count, so reconfig is enough &mdash; the parsed map is
+    rebuilt lazily on the next billing calculation.</li>
+    <li><strong>Verify the option landed:</strong>
+    <div class="codeblock">
+      <pre><code>scontrol show config | grep TRESBillingWeightsByFeature</code></pre>
+      <button class="copy-btn" type="button" aria-label="Copy code to clipboard">
+        <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+        <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+      </button>
+    </div>
+    The option is packed into the conf message sent to daemons and clients, and reported
+    by <code>scontrol show config</code> via its key pair.</li>
+    <li><strong>Spot-check billing</strong> on a test job:
+    <ul>
+      <li><code>sacct -j &lt;id&gt; --format=BillingRaw</code> after the job ends &mdash;
+      <code>BillingRaw</code> is billable TRES-seconds (weighted billing value
+      &times; elapsed). With <code>DebugFlags=PRIO</code>, a
+      <code>BillingWeight: ... using weights from its allocated nodes</code> line
+      appears in the slurmctld log whenever node-level weights were used.</li>
+      <li>Set <code>DebugFlags=PRIO</code> on slurmctld to log each decision:
+      <code>BillingWeight: &lt;job&gt; using weights from its allocated nodes</code>
+      appears when node-level weights were used.</li>
+      <li>Check the slurmctld log for invalid-entry errors (section 6) after
+      reconfig.</li>
+    </ul></li>
+  </ol>
+
+  <div class="callout">
+    <svg class="icon" aria-hidden="true"><use href="#i-info"/></svg>
+    <div>
+      <p><strong>Rollout note.</strong> Enabling this series changes billing for any
+      cluster that already sets <code>NodeName=... TRESWeights=...</code>: those weights
+      were parsed but unused before, and now they apply to billing (below feature
+      entries, above partition weights). Audit existing <code>TRESWeights</code> usage
+      before deploying, or expect fairshare numbers to move.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 5 ============================== -->
+<section id="config" aria-labelledby="config-h">
+  <h2 id="config-h">5. Configuration reference</h2>
+
+  <h3>The knob</h3>
+  <div class="table-wrap">
+    <table>
+      <caption>TRESBillingWeightsByFeature — slurm.conf option added by this series.</caption>
+      <tbody>
+        <tr><th>Form</th><td><code>TRESBillingWeightsByFeature="&lt;entries&gt;"</code></td></tr>
+        <tr><th>Type</th><td>string (S_P_STRING); default: unset (no node-level weights from this source)</td></tr>
+        <tr><th>Scope</th><td>cluster-wide; applies in every partition</td></tr>
+        <tr><th>Entries</th><td>semicolon-separated <code>&lt;features&gt;:&lt;TRES weights&gt;</code> pairs</td></tr>
+        <tr><th>Features</th><td>comma-separated list; a node matches when it has <em>all</em> of them; case-insensitive exact tokens; an empty list is invalid</td></tr>
+        <tr><th>Weights</th><td>comma-separated <code>&lt;TRES Type&gt;=&lt;Numeric Weight&gt;</code> pairs, same form as the partition <code>TRESBillingWeights</code>; parsed by <code>slurm_get_tres_weight_array()</code>; an entry whose weights fail to parse is invalid</td></tr>
+        <tr><th>Invalid entries</th><td>logged with <code>error()</code> and skipped at rebuild time; valid entries still apply</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h3>Worked example 1: GPU and CPU nodes in one partition</h3>
+  <p>Partition <code>mixed</code> holds GPU nodes (<code>Features=gpu</code>) and plain
+  CPU nodes. Bill the GPUs heavily and keep CPU nodes on ordinary CPU billing:</p>
+  <div class="codeblock">
+    <pre><code>TRESBillingWeightsByFeature="gpu:CPU=0.5,GRES/gpu=10.0"</code></pre>
+    <button class="copy-btn" type="button" aria-label="Copy code to clipboard">
+      <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+      <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+    </button>
+  </div>
+  <p>A job allocated 4 CPUs and 2 <code>gres/gpu</code> on a GPU node bills
+  4&times;0.5 + 2&times;10.0 = <strong>22.0</strong> &mdash; the exact weighted sum the
+  unit test asserts. CPU-only nodes match no entry, resolve no node-level weights, and
+  fall back to the partition table (or CPU count when the partition sets none).</p>
+
+  <h3>Worked example 2: specificity by feature count</h3>
+  <p>The man page&rsquo;s own example layers a more specific entry over a general one:</p>
+  <div class="codeblock">
+    <pre><code>TRESBillingWeightsByFeature="gpu:CPU=0.5,GRES/gpu=10.0;gpu,large:CPU=0.25"</code></pre>
+    <button class="copy-btn" type="button" aria-label="Copy code to clipboard">
+      <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+      <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+    </button>
+  </div>
+  <p>A node with features <code>gpu</code> matches only the first entry. A node with
+  <code>gpu,large</code> matches both; the two-feature entry wins. Note the winning
+  entry does not list <code>GRES/gpu</code>, so those nodes bill GPU at weight 0 &mdash;
+  entries replace each other wholesale. The unit test prints exactly this resolution for
+  four sample nodes (section 7 shows the verbatim output).</p>
+
+  <h3>Worked example 3: memory-weighted large nodes</h3>
+  <p>Bill large-memory nodes per MB instead of per CPU (numbers are illustrative):</p>
+  <div class="codeblock">
+    <pre><code>TRESBillingWeightsByFeature="bigmem:CPU=1.0,mem=0.001"</code></pre>
+    <button class="copy-btn" type="button" aria-label="Copy code to clipboard">
+      <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+      <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+    </button>
+  </div>
+  <p>Nodes tagged <code>bigmem</code> are billed <code>CPU=1.0,mem=0.001</code>; every
+  other node keeps the partition behavior. Weights are ordinary doubles, so
+  sub-unit weights like <code>0.001</code> are fine.</p>
+
+  <h3>Related options (not changed by this series)</h3>
+  <div class="table-wrap">
+    <table>
+      <caption>How the existing billing knobs interact with the new option.</caption>
+      <thead>
+        <tr><th>Option</th><th>Level</th><th>Interaction</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>NodeName=... TRESWeights=...</code></td>
+          <td>node</td>
+          <td>Below feature entries, above partition weights. Now used for billing (previously parsed but unused). Only honored while built for the current TRES count.</td>
+        </tr>
+        <tr>
+          <td><code>TRESBillingWeights</code> (partition)</td>
+          <td>partition</td>
+          <td>The fallback when node-level weights do not apply uniformly to a job, or resolve to nothing.</td>
+        </tr>
+        <tr>
+          <td><code>AccountingStorageTRES</code></td>
+          <td>cluster</td>
+          <td>Decides which TRES types are tracked; weights only have effect on tracked types, as with partition billing weights.</td>
+        </tr>
+        <tr>
+          <td><code>PriorityWeightTRES</code></td>
+          <td>cluster</td>
+          <td>Separate priority factor; untouched by this series.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ============================== 6 ============================== -->
+<section id="edge-cases" aria-labelledby="edge-cases-h">
+  <h2 id="edge-cases-h">6. Behavioral edge cases</h2>
+
+  <div class="table-wrap">
+    <table>
+      <caption>Situation → behavior, as implemented at the branch head. Error strings are verbatim from the source.</caption>
+      <thead>
+        <tr><th>Situation</th><th>Behavior</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Entry with an empty feature list, e.g. <code>:CPU=1.0</code></td>
+          <td>Invalid. Logged and skipped: <code>TRESBillingWeightsByFeature entry '%s' is invalid, expected &lt;features&gt;:&lt;TRES weights&gt;</code></td>
+        </tr>
+        <tr>
+          <td>Entry whose weights do not parse, e.g. an unknown TRES type (<code>gpu:BOGUS=1.0</code>)</td>
+          <td>Invalid. Logged and skipped: <code>TRES weights '%s' in TRESBillingWeightsByFeature entry '%s' are invalid</code>. Valid entries still apply.</td>
+        </tr>
+        <tr>
+          <td>Typo in one entry of a long list</td>
+          <td>Only that entry is dropped; slurmctld keeps running. The log line appears when the map is rebuilt — the first billing calculation after the change, not at startup.</td>
+        </tr>
+        <tr>
+          <td>Node has no features at all</td>
+          <td>Never matches any entry; falls through to <code>NodeName TRESWeights</code> or the partition path.</td>
+        </tr>
+        <tr>
+          <td>Node has only some of an entry&rsquo;s features</td>
+          <td>No match. The entry requires all of its features (superset rule).</td>
+        </tr>
+        <tr>
+          <td>Several entries match one node</td>
+          <td>The entry with the most features wins; equal counts keep configured order (first match in the list wins).</td>
+        </tr>
+        <tr>
+          <td>Feature case differs between config and node</td>
+          <td>Still matches — comparison is case-insensitive (<code>xstrcasecmp</code>).</td>
+        </tr>
+        <tr>
+          <td>Node features contain an <code>a|b</code> expression</td>
+          <td>Not expanded; treated as one literal token, so it matches neither <code>a</code> nor <code>b</code> entries.</td>
+        </tr>
+        <tr>
+          <td>Job spans nodes with different resolved weights</td>
+          <td>Partition <code>TRESBillingWeights</code> (or CPU count) is used for the whole job.</td>
+        </tr>
+        <tr>
+          <td>Job spans nodes where one has no node-level weights</td>
+          <td>Same: the uniformity check fails, partition path.</td>
+        </tr>
+        <tr>
+          <td>Heterogeneous job (<code>sbatch --hetjob</code>)</td>
+          <td>Always the partition path; node-level weights are never applied.</td>
+        </tr>
+        <tr>
+          <td><code>NodeName TRESWeights</code> array stale after a runtime TRES addition</td>
+          <td>Rejected by the <code>tres_weights_cnt == g_tres_count</code> guard; billing uses the partition weights until the next reconfig rebuilds the arrays.</td>
+        </tr>
+        <tr>
+          <td>Weight string omits a TRES type the job uses</td>
+          <td>That type bills at weight 0 for the matched entry (arrays are zero-initialized; entries never merge).</td>
+        </tr>
+        <tr>
+          <td>Option changed via reconfig</td>
+          <td>No restart needed: the parsed map is keyed on the conf string and rebuilt lazily on the next resolver call. Clearing the option falls back to <code>NodeName TRESWeights</code> / partition behavior.</td>
+        </tr>
+        <tr>
+          <td>Option unset entirely</td>
+          <td>Node-level resolution reduces to <code>NodeName TRESWeights</code> (with the count guard), then the partition path — i.e. upstream behavior plus the new NodeName billing.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="callout warn">
+    <svg class="icon" aria-hidden="true"><use href="#i-alert"/></svg>
+    <div>
+      <p><strong>Billing is all-or-nothing per job.</strong> There is no per-node
+      charging inside one job: the moment one allocated node breaks uniformity, the whole
+      job bills with the partition weights. Design feature sets so the nodes a job
+      commonly spans resolve identically, or accept the partition fallback.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== 7 ============================== -->
+<section id="verification" aria-labelledby="verification-h">
+  <h2 id="verification-h">7. Verification: what is tested, and how to run it</h2>
+
+  <p>The resolver ships with a unit test, <code>tres-billing-test</code>, at
+  <code>testsuite/slurm_unit/common/tres-billing-test.c</code>. It runs as part of the
+  common unit suite:</p>
+
+  <div class="codeblock">
+    <pre><code>make -C testsuite/slurm_unit/common check</code></pre>
+    <button class="copy-btn" type="button" aria-label="Copy code to clipboard">
+      <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+      <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+    </button>
+  </div>
+
+  <p>or through the container recipe from section 2, which runs the same check. The
+  cases it pins, in the order the test exercises them:</p>
+  <ul>
+    <li>A node with no configuration resolves to no weights (NULL).</li>
+    <li><code>NodeName TRESWeights</code> apply on their own, returning the config
+    array unchanged.</li>
+    <li>Feature weights take precedence over node type weights.</li>
+    <li>An entry matches only when the node has all of its features (superset miss falls
+    through to node weights).</li>
+    <li>Active features are matched, with fallback to configured features.</li>
+    <li>The entry with the most features wins; fewer features loses.</li>
+    <li>A tie is broken by the first matching entry.</li>
+    <li>Invalid entries are skipped (empty feature list, unknown TRES type) while valid
+    ones still apply.</li>
+    <li>The map is rebuilt when the configured string changes; clearing the config falls
+    back to node weights.</li>
+    <li>A node weight array built for a different TRES count is rejected; a valid one is
+    accepted.</li>
+    <li>The resolved weights apply to a job&rsquo;s aggregate TRES: 4 CPUs and 2
+    <code>gres/gpu</code> under <code>CPU=0.5,GRES/gpu=10.0</code> must sum to
+    <strong>22.0</strong>.</li>
+  </ul>
+
+  <p>After the checks, the test prints the weights a sample configuration resolves to,
+  for manual inspection of the precedence rules. Verbatim from a verified build log:</p>
+
+  <div class="codeblock">
+    <pre><code>Sample TRESBillingWeightsByFeature resolution:
+  (config: gpu:CPU=0.5,GRES/gpu=10.0;gpu,large:CPU=0.25)
+  cpu-node     no node weights, from partition TRESBillingWeights or CPU count
+  gpu-node     cpu=0.5    mem=0      gpu=10     from TRESBillingWeightsByFeature[gpu]
+  gpu-large    cpu=0.25   mem=0      gpu=0      from TRESBillingWeightsByFeature[gpu,large]
+  typed-node   cpu=1      mem=0      gpu=0      from NodeName TRESWeights</code></pre>
+    <button class="copy-btn" type="button" aria-label="Copy code to clipboard">
+      <svg class="icon icon-copy" aria-hidden="true"><use href="#i-copy"/></svg>
+      <svg class="icon icon-check" aria-hidden="true"><use href="#i-check"/></svg>
+    </button>
+  </div>
+
+  <p>The sample nodes are: <code>cpu-node</code> (features
+  <code>large</code>), <code>gpu-node</code> (features <code>gpu</code>),
+  <code>gpu-large</code> (features <code>gpu</code>, active features
+  <code>gpu,large</code>), and <code>typed-node</code> (features <code>x86</code>,
+  <code>NodeName TRESWeights=CPU=1.0</code>).</p>
+
+  <p>A good suite run reports <code># TOTAL: 3</code>, <code># PASS: 3</code>,
+  <code># FAIL: 0</code>, <code># ERROR: 0</code> — <code>log-test</code>,
+  <code>dependency-test</code>, and <code>tres-billing-test</code> all pass. Note: the
+  test deliberately exercises invalid entries, so <code>error:</code> lines about
+  <code>TRESBillingWeightsByFeature</code> in the test output are expected and are not
+  failures.</p>
+
+  <p>There is no integration-testsuite (ltests) coverage for this feature; the unit test
+  plus the container build are the verification surface the series ships with.</p>
+</section>
+
+<!-- ============================== 8 ============================== -->
+<section id="troubleshooting" aria-labelledby="troubleshooting-h">
+  <h2 id="troubleshooting-h">8. Troubleshooting and FAQ</h2>
+
+  <div class="faq">
+    <details>
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>I set the option but billing did not change</summary>
+      <div class="faq-body">
+        <p>Work down the chain: (1) <code>scontrol show config | grep
+        TRESBillingWeightsByFeature</code> — is the string what you wrote, after
+        reconfig? (2) <code>scontrol show node &lt;name&gt;</code> — do the nodes carry
+        the features you matched on (<code>Features</code> / <code>FeaturesAct</code>)?
+        Matching is exact-token and case-insensitive, but <code>a|b</code> expressions
+        are not expanded. (3) Is the job homogeneous and uniform? One node without node
+        weights, or two different weight arrays, sends the whole job to the partition
+        path. (4) Check the slurmctld log for invalid-entry errors — a dropped entry
+        silently changes which weights apply. (5) Billing numbers move fairshare and
+        accounting, not job placement; compare <code>sacct</code> <code>BillingRaw</code> values
+        (or <code>sshare</code> fairshare usage), not the scheduler&rsquo;s
+        choices.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>Why is my GPU job still billed by CPU count?</summary>
+      <div class="faq-body">
+        <p>Most often the job is not uniform: it spans a GPU node and a node with no
+        matching entry, or it is a heterogeneous job (those always use partition
+        weights). Less often: the entry did not match because of a feature-name typo or
+        an <code>a|b</code> expression, or the entry&rsquo;s weights failed to parse (check
+        the slurmctld log). Set <code>DebugFlags=PRIO</code> on slurmctld and look for
+        <code>BillingWeight: &lt;job&gt; using weights from its allocated nodes</code> —
+        its absence means the node-weight path was not taken.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>How do I see which weights a node resolved to?</summary>
+      <div class="faq-body">
+        <p>This series adds no runtime query for a single node&rsquo;s resolved weights.
+        Three ways to approximate it: reason from the precedence rules (section 3); run
+        the unit test&rsquo;s demo mode, which prints resolutions for four sample nodes
+        against any configuration you put in the test string; or enable
+        <code>DebugFlags=PRIO</code> and watch per-job decisions for the nodes a job
+        actually ran on.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>Can I change the weights without restarting slurmctld?</summary>
+      <div class="faq-body">
+        <p>Yes — edit <code>slurm.conf</code> and run <code>scontrol reconfig</code>. The
+        parsed map is keyed on the conf string (and the cluster TRES count) and is
+        rebuilt lazily on the next billing calculation, which the unit test verifies
+        (&ldquo;rebuilt after config change&rdquo;). No runtime setter for this option
+        was found in this tree, so <code>scontrol update</code> is not the path; use
+        slurm.conf plus reconfig.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>Does this change job priority directly?</summary>
+      <div class="faq-body">
+        <p>Not directly. The multifactor priority plugin consumes
+        <code>calc_job_billable_tres()</code> in <code>_apply_new_usage()</code>, so
+        fairshare and QOS usage accounting move with the new weights — that changes
+        future priorities indirectly through usage. The <code>PriorityWeightTRES</code>
+        factor itself is untouched by this series.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>What happens to a typo in the option string?</summary>
+      <div class="faq-body">
+        <p>Nothing fatal. Each entry is parsed independently; an invalid one is logged
+        with <code>error()</code> and skipped while the rest still apply. The log line
+        appears when the map is rebuilt — the first billing calculation after the change
+        or reconfig — so check the slurmctld log after deploying, not just at startup.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>Why don&rsquo;t mixed-node jobs use the node weights?</summary>
+      <div class="faq-body">
+        <p>By design. A job has one billable-TRES number, so node-level weights apply
+        only when every allocated node resolves to identical weights; otherwise the
+        partition table (or CPU count) bills the job. If you need mixed hardware charged
+        correctly per node, either keep jobs on uniform node pools, or split the hardware
+        across partitions with different <code>TRESBillingWeights</code>.</p>
+      </div>
+    </details>
+
+    <details>
+      <summary><svg class="icon" aria-hidden="true"><use href="#i-chevron"/></svg>Do I still need per-node TRESWeights?</summary>
+      <div class="faq-body">
+        <p>Feature entries take precedence, so nodes covered by an entry do not need
+        <code>TRESWeights</code>. Existing <code>NodeName TRESWeights</code> still apply
+        to nodes no entry matches — and note the behavior change: they now affect billing
+        where upstream ignored them. If your cluster already uses
+        <code>TRESWeights</code> for some other purpose, review it before enabling this
+        series.</p>
+      </div>
+    </details>
+  </div>
+</section>
+
+<!-- ============================== 9 ============================== -->
+<section id="limits" aria-labelledby="limits-h">
+  <h2 id="limits-h">9. What this does not do</h2>
+
+  <ul>
+    <li><strong>It does not bill per node inside one job.</strong> The uniformity rule is
+    all-or-nothing: mixed or unknown nodes send the whole job to the partition weights.
+    Per-node charging within a single job is out of scope.</li>
+    <li><strong>It does not expand feature expressions.</strong> <code>a|b</code>
+    alternatives, ranges, and regular expressions are not interpreted; feature matching
+    is exact, case-insensitive, comma-token comparison.</li>
+    <li><strong>It does not validate the option at startup.</strong> Invalid entries are
+    logged and skipped when the map is rebuilt; slurmctld never refuses to start over a
+    bad entry.</li>
+    <li><strong>It does not change scheduling.</strong> Allocation decisions, node
+    resources, job limits, and placement are untouched; only billing/usage numbers
+    change.</li>
+    <li><strong>It does not change <code>PriorityWeightTRES</code></strong> or any other
+    priority factor directly.</li>
+    <li><strong>It adds no new accounting fields.</strong> Results flow through the
+    existing <code>billable_tres</code> job field and the Billing TRES entries;
+    accounting storage sees the same schema as before.</li>
+    <li><strong>It has no runtime setter.</strong> No <code>scontrol update</code> path
+    for this option was found in this tree; deployment is slurm.conf plus
+    <code>scontrol reconfig</code>.</li>
+    <li><strong>It has no integration-test coverage.</strong> Only the
+    <code>tres-billing-test</code> unit test and the container build verify the series;
+    there are no testsuite/ltests additions.</li>
+    <li><strong>It is not an upstream Slurm release.</strong> This is a branch of the
+    <code>biondogs/slurm</code> fork, maintained as a rebaseable patch series; expect to
+    carry it through upgrades yourself (section 2).</li>
+    <li><strong>It does not replace the existing knobs.</strong>
+    <code>NodeName TRESWeights</code> and partition <code>TRESBillingWeights</code> keep
+    working; the new option layers above them with higher precedence.</li>
+  </ul>
+</section>
+
+<!-- ============================== 10 ============================= -->
+<section id="source-map" aria-labelledby="source-map-h">
+  <h2 id="source-map-h">10. Source map</h2>
+
+  <p>Every file the three commits touch, and what it does at the branch head. Line
+  numbers drift on rebase; function names are the stable anchors.</p>
+
+  <div class="table-wrap">
+    <table>
+      <caption>Files by commit. C1 = cdd7c6c684, C2 = e2fea64bc6, C3 = d9a5b376d3.</caption>
+      <thead>
+        <tr><th>File</th><th>Commit</th><th>Role</th></tr>
+      </thead>
+      <tbody>
+        <tr><td><code>doc/man/man5/slurm.conf.5</code></td><td>C1</td><td>Option documentation, precedence rules, and the canonical example.</td></tr>
+        <tr><td><code>slurm/slurm.h</code></td><td>C1</td><td><code>tres_billing_weights_by_feature</code> field in <code>slurm_conf_t</code>, after <code>tree_width</code>.</td></tr>
+        <tr><td><code>src/common/read_config.c</code></td><td>C1</td><td>Option table entry (<code>S_P_STRING</code>, between <code>TreeWidth</code> and <code>UnkillableStepProgram</code>), free/init, and default handling in <code>_validate_and_set_defaults()</code>.</td></tr>
+        <tr><td><code>src/common/slurm_protocol_pack.c</code></td><td>C1</td><td>Pack/unpack of the field in all three protocol conf versions, in struct-field order.</td></tr>
+        <tr><td><code>src/api/config_info.c</code></td><td>C1</td><td><code>scontrol show config</code> key pair.</td></tr>
+        <tr><td><code>src/slurmctld/proc_req.c</code></td><td>C1</td><td><code>_fill_ctld_conf()</code> copies the field into the conf response.</td></tr>
+        <tr><td><code>src/common/node_conf.c</code></td><td>C2</td><td>The resolver: parsed-map statics, <code>_split_list()</code>, <code>_billing_feat_weights_update()</code>, <code>_billing_feat_weights_match()</code>, <code>node_get_billing_weights()</code>; records <code>tres_weights_cnt</code> when building node weight arrays.</td></tr>
+        <tr><td><code>src/common/node_conf.h</code></td><td>C2</td><td><code>node_get_billing_weights()</code> declaration; <code>tres_weights_cnt</code> field in <code>config_record_t</code>.</td></tr>
+        <tr><td><code>testsuite/slurm_unit/common/tres-billing-test.c</code></td><td>C2</td><td>Unit test for resolution, precedence, cache rebuild, and the weighted sum.</td></tr>
+        <tr><td><code>testsuite/slurm_unit/common/Makefile.am</code>, <code>Makefile.in</code></td><td>C2</td><td>Wires <code>tres-billing-test</code> into the common unit suite (both files committed).</td></tr>
+        <tr><td><code>src/slurmctld/job_mgr.c</code></td><td>C3</td><td><code>_job_uniform_node_weights()</code> and the node-weight path inside <code>calc_job_billable_tres()</code>.</td></tr>
+        <tr><td><code>src/slurmctld/controller.c</code></td><td>C3</td><td><code>_set_node_billing_tres()</code> node-weight precedence; <code>_update_cluster_tres()</code> widens its lock struct to take the node READ lock.</td></tr>
+        <tr><td><code>src/slurmctld/node_mgr.c</code></td><td>C3</td><td><code>_dup_config()</code> copies <code>tres_weights_cnt</code>.</td></tr>
+        <tr><td><code>src/common/slurm_protocol_api.c</code>, <code>.h</code></td><td>C3</td><td><code>slurm_get_tres_weight_array()</code> gains the <code>locked</code> parameter.</td></tr>
+        <tr><td><code>src/plugins/priority/multifactor/priority_multifactor.c</code></td><td>C3</td><td>Existing call site updated to pass <code>locked=false</code>.</td></tr>
+        <tr><td><code>src/slurmctld/partition_mgr.c</code></td><td>C3</td><td><code>set_partition_billing_weights()</code> call site updated to pass <code>locked=false</code>.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <p>Maintainer-level detail — build traps, rebase insertion points, lock invariants,
+  and known follow-ups — lives in <a href="../agent/AGENTS.md">docs/agent/AGENTS.md</a>.</p>
+</section>
+
+<footer class="colophon">
+  <p>Facts on this page trace to branch <code>feature/tres-billing-patch-series</code> at
+  <code>d9a5b376d3</code> (base <code>5a5bd78d10</code>): source, man page hunks, unit
+  test, and the verified container build log. Config syntax, error strings, and test
+  output are quoted verbatim from those files.</p>
+  <p>Written 2026-12-08 for the patch-series documentation pass. Page is self-contained:
+  no network requests, system fonts only, light and dark themes.</p>
+</footer>
+
+</main>
+</div>
+
+<script>
+(function () {
+  "use strict";
+
+  /* ---- theme toggle ---- */
+  var root = document.documentElement;
+  var btn = document.getElementById("theme-toggle");
+  var stored = null;
+  try { stored = localStorage.getItem("tres-docs-theme"); } catch (e) {}
+  if (stored === "light" || stored === "dark") root.setAttribute("data-theme", stored);
+
+  function currentTheme() {
+    var t = root.getAttribute("data-theme");
+    if (t === "light" || t === "dark") return t;
+    return (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches)
+      ? "dark" : "light";
+  }
+
+  if (btn) {
+    btn.addEventListener("click", function () {
+      var next = currentTheme() === "dark" ? "light" : "dark";
+      root.setAttribute("data-theme", next);
+      try { localStorage.setItem("tres-docs-theme", next); } catch (e) {}
+      btn.setAttribute("aria-pressed", String(next === "dark"));
+    });
+    btn.setAttribute("aria-pressed", String(currentTheme() === "dark"));
+  }
+
+  /* ---- copy buttons ---- */
+  var buttons = document.querySelectorAll(".codeblock .copy-btn");
+  for (var i = 0; i < buttons.length; i++) {
+    (function (button) {
+      button.addEventListener("click", function () {
+        var block = button.closest(".codeblock");
+        var pre = block ? block.querySelector("pre") : null;
+        if (!pre) return;
+        var text = pre.textContent;
+        function done() {
+          button.classList.add("is-copied");
+          window.setTimeout(function () { button.classList.remove("is-copied"); }, 1600);
+        }
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).then(done, function () { fallbackCopy(text); done(); });
+        } else {
+          fallbackCopy(text);
+          done();
+        }
+      });
+    })(buttons[i]);
+  }
+
+  function fallbackCopy(text) {
+    var ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.opacity = "0";
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand("copy"); } catch (e) {}
+    document.body.removeChild(ta);
+  }
+
+  /* ---- TOC scrollspy ---- */
+  var links = {};
+  var tocLinks = document.querySelectorAll(".toc a[href^='#']");
+  for (var j = 0; j < tocLinks.length; j++) {
+    links[tocLinks[j].getAttribute("href").slice(1)] = tocLinks[j];
+  }
+  var sections = document.querySelectorAll("main section[id]");
+  if ("IntersectionObserver" in window && sections.length) {
+    var visible = {};
+    var observer = new IntersectionObserver(function (entries) {
+      for (var k = 0; k < entries.length; k++) {
+        visible[entries[k].target.id] = entries[k].isIntersecting
+          ? entries[k].intersectionRatio : -1;
+      }
+      var bestId = null, best = -1;
+      for (var id in visible) {
+        if (visible[id] > best) { best = visible[id]; bestId = id; }
+      }
+      for (var m = 0; m < tocLinks.length; m++) tocLinks[m].classList.remove("is-active");
+      if (bestId && links[bestId] && best > 0) links[bestId].classList.add("is-active");
+    }, { rootMargin: "-10% 0px -70% 0px", threshold: [0, 0.25, 0.5, 0.75, 1] });
+    for (var s = 0; s < sections.length; s++) observer.observe(sections[s]);
+  }
+})();
+</script>
+
+</body>
+</html>
